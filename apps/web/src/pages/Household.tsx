@@ -9,41 +9,43 @@ import { useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { api, errorMessage } from "../api/client";
 import { useMe, useSetMe } from "../auth/useMe";
+import { AppShell } from "../components/AppShell";
 import { Notice } from "../components/AuthPage";
 
 const INVITES_KEY = ["household", "invites"] as const;
 
-/** The signed-in landing page. Rendered inside RequireAuth, so `me` is always loaded. */
-export function Home() {
+/**
+ * Who shares this pantry, invitations, and the account. Rendered inside
+ * RequireAuth, so `me` is always loaded.
+ */
+export function Household() {
   const me = useMe().data;
   if (!me) return null;
 
   return (
-    <main className="page">
-      <header className="topbar">
-        <p className="brand">Grocery Track</p>
+    <AppShell>
+      <header className="masthead">
+        <h1>Household</h1>
         <SignOutButton />
       </header>
 
-      <h1>Hello, {me.user.displayName}</h1>
+      <p className="muted">
+        Signed in as {me.user.displayName} ({me.user.email}).
+      </p>
       {!me.user.emailVerified && <VerifyBanner email={me.user.email} />}
 
       <HouseholdSection me={me} />
 
-      <h2>Coming next</h2>
-      <p className="muted">
-        Your pantry, recipes and shopping list arrive in the next milestones. For now you can try
-        the barcode scanner.
-      </p>
-      <Link className="button button-secondary" to="/scan-test">
-        Open the scanner test
-      </Link>
       {import.meta.env.DEV && (
-        <p className="small">
-          <Link to="/dev/emails">Development: view emails the app has sent</Link>
-        </p>
+        <>
+          <h2>Development</h2>
+          <p className="form-links">
+            <Link to="/scan-test">Scanner test</Link>
+            <Link to="/dev/emails">Emails the app has sent</Link>
+          </p>
+        </>
       )}
-    </main>
+    </AppShell>
   );
 }
 
@@ -187,8 +189,7 @@ function HouseholdSection({ me }: { me: MeResponse }) {
                 <span>
                   From {invite.createdByName}
                   <span className="scan-meta">
-                    {" "}
-                    · expires {new Date(invite.expiresAt).toLocaleDateString()}
+                    , expires {new Date(invite.expiresAt).toLocaleDateString()}
                   </span>
                 </span>
                 <button

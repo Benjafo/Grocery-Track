@@ -7,6 +7,7 @@ import {
   numeric,
   pgEnum,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   uuid,
@@ -146,5 +147,33 @@ export const ingredientAliases = pgTable(
     index("ingredient_aliases_alias_trgm_idx").using("gin", table.alias.op("gin_trgm_ops")),
     index("ingredient_aliases_ingredient_id_idx").on(table.ingredientId),
     check("ingredient_aliases_alias_lowercase", sql`${table.alias} = lower(${table.alias})`),
+  ],
+);
+
+// --- Household tables: every row carries household_id; query them with ownedBy() ---
+
+/** Household-owned. What a household has of an ingredient: one row per ingredient. */
+export const pantryItems = pgTable(
+  "pantry_items",
+  {
+    householdId: uuid("household_id")
+      .notNull()
+      .references(() => households.id, { onDelete: "cascade" }),
+    ingredientId: uuid("ingredient_id")
+      .notNull()
+      .references(() => ingredients.id),
+    /** How much there is, in `unit`: what the household sees and edits. */
+    amount: numeric("amount", { precision: 12, scale: 3, mode: "number" }).notNull(),
+    /** One of UNITS in packages/shared, always convertible to the default dimension. */
+    unit: text("unit").notNull(),
+    /** The same amount in the base unit (g, ml, each) of the ingredient's default dimension. */
+    baseAmount: numeric("base_amount", { precision: 12, scale: 3, mode: "number" }).notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.householdId, table.ingredientId] }),
+    check("pantry_items_amount_not_negative", sql`${table.amount} >= 0`),
+    check("pantry_items_base_amount_not_negative", sql`${table.baseAmount} >= 0`),
   ],
 );

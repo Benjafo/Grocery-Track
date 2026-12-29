@@ -1,10 +1,7 @@
-import {
-  INGREDIENT_CATEGORIES,
-  type IngredientCategory,
-  type IngredientSearchResult,
-} from "@grocery-track/shared";
+import type { IngredientSearchResult } from "@grocery-track/shared";
 import { sql, type SQL } from "drizzle-orm";
 import type { Db } from "../db/client";
+import { toCategory } from "./ingredient";
 
 /** Lower-cases and collapses whitespace, the form names and aliases are stored in. */
 export function normaliseSearchText(text: string): string {
@@ -25,9 +22,6 @@ type SearchRow = {
   term: string;
   is_name: boolean;
 };
-
-const isCategory = (value: string): value is IngredientCategory =>
-  (INGREDIENT_CATEGORIES as readonly string[]).includes(value);
 
 /**
  * Finds catalogue ingredients by name or alias, best match first. Tolerates
@@ -99,8 +93,7 @@ export async function searchIngredients(
   return result.rows.map((row) => ({
     id: row.id,
     name: row.name,
-    // An unknown section should not break search; it is shown under "other".
-    category: isCategory(row.category) ? row.category : "other",
+    category: toCategory(row.category),
     defaultDimension: row.default_dimension,
     countLabel: row.count_label,
     densityGPerMl: row.density_g_per_ml === null ? null : Number(row.density_g_per_ml),

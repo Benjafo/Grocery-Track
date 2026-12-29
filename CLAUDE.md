@@ -2,7 +2,7 @@
 
 A public web app for households to track pantry quantities, import the recipes they plan to cook in a shopping period, see what they have versus what they need, and scan barcodes in the store so the remaining-to-buy list updates live.
 
-**Status (2026-12-28): M0 (skeleton, scanner), M1 (accounts, households) and M2 (units, ingredient catalogue) are built.** Next is M3 in `docs/ROADMAP.md`. M0's box stays unticked until the owner rescans real packages on their phone.
+**Status (2026-12-28): M0 (skeleton, scanner), M1 (accounts, households), M2 (units, ingredient catalogue) and M3 (pantry, visual style) are built.** Next is M4 in `docs/ROADMAP.md`. M0's box stays unticked until the owner rescans real packages on their phone; M3 still wants the owner to try entering a pantry on their phone.
 
 ## Read before working
 
@@ -50,7 +50,7 @@ Run from the repository root.
 | `npm run db:generate` | Generate a migration from changes to `apps/api/src/db/schema.ts` |
 | `npm run db:new-migration -- --name=<name>` | Create an empty SQL migration to fill in by hand |
 | `npm run db:migrate` | Apply migrations to the database in `DATABASE_URL`, then sync the seed ingredient catalogue into it (host use; Compose does this itself on start) |
-| `npm run db:seed` | Create (or reset) the development test account, `test@example.com` / `grocery-test-1234`, already verified. Refuses to run when `NODE_ENV=production`. Test data never goes in a migration: migrations also run in production. |
+| `npm run db:seed` | Create (or reset) the development test account, `test@example.com` / `Password123!`, already verified. Refuses to run when `NODE_ENV=production`. Test data never goes in a migration: migrations also run in production. |
 
 Run one workspace's tests with `npm test -w @grocery-track/api` (or `web`, `shared`).
 
@@ -87,6 +87,15 @@ After changing any `package.json`, rebuild the image: dependencies live inside i
 - All camera scanning goes through the `Scanner` interface in `apps/web/src/scanner`. Screens never call a barcode library directly.
 - Raw decoder reads are never trusted directly. Pass them through `createScanFilter` (three agreeing reads, compared as GTINs) and act only on the `accepted` outcome. Store and compare product numbers only in the 14-digit form from `normalizeGtin`.
 - `/scan-test` and the API's `/api/dev/scan-log` routes are throwaway M0 tooling. The dev routes are not registered when `NODE_ENV=production`.
+
+## Pantry and visual style (M3)
+
+- **Pantry routes** are in `apps/api/src/pantry/routes.ts`: `GET /api/pantry`, `PUT /api/pantry/:ingredientId` (set), `POST /api/pantry/:ingredientId/adjust` (add a signed amount in any comparable unit; locks the row), `DELETE`. Schemas are in `packages/shared/src/pantry.ts`.
+- **A pantry amount must be in one of `usableUnits(ingredient)`**; anything else is a 400, never a stored row without a base amount (decision 21). `base_amount` is always in `BASE_UNIT[ingredient.defaultDimension]`.
+- **Showing an amount:** `formatQuantity`, `formatAmount`, `unitText` and `adjustStep` from `@grocery-track/shared`. Do not format numbers or pluralise units in a component.
+- **Screens for signed-in users** render inside `AppShell` (`apps/web/src/components/AppShell.tsx`), which adds the bottom tabs. Add a tab there when a milestone adds a top-level screen.
+- **Visual style** is described at the top of `apps/web/src/styles.css`; read it before adding a screen. In short: an amount is a `.tag` (yellow shelf label, `--font-display`); a list is a `.shelf` of `.shelf-row`s under an `.aisle-sign` whose colour comes from `data-section`; yellow is for amounts and the current choice only; corners are `--radius`; no cards, no shadows; touch targets at least 44px. Entering an amount anywhere reuses `AmountPanel`.
+- Pure view logic for the pantry (section order, which unit to offer first, reading the amount box) is in `apps/web/src/pantry/pantryView.ts`, with tests. It decides what to show; it does no quantity maths.
 
 ## Units and the ingredient catalogue (M2)
 

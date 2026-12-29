@@ -110,8 +110,14 @@ One row per ingredient per household.
 | Column | Type | Notes |
 |---|---|---|
 | household_id, ingredient_id | | Composite primary key |
-| amount, unit | | As last entered, for display |
-| base_amount | numeric | In the ingredient's default dimension |
+| amount, unit | | As last entered, for display. Never negative. |
+| base_amount | numeric | The same amount in the base unit of the ingredient's default dimension (g, ml or each). Never null, never negative. |
+
+A pantry amount is only accepted in a unit that can be converted to the ingredient's default dimension (`usableUnits(ingredient)` in the shared package). Spinach has no density, so cups of spinach are refused with a message naming the units that work. This is what lets `base_amount` be non-null and every pantry row be comparable.
+
+Adding to a row (`POST /pantry/:ingredientId/adjust`) converts the added amount to the base unit, adds it to `base_amount`, and rewrites `amount` in the unit the row already had. The row is locked while this happens, so two people adjusting at once both count. The result stops at zero. A row at zero stays in the pantry, shown as "Out", until it is removed.
+
+`base_amount` is calculated when the row is written. See the note in `ROADMAP.md` (M3) about catalogue corrections made afterwards.
 
 ### `product_overrides`
 A household's own answer for a barcode. Wins over `products`.
@@ -189,4 +195,4 @@ Any failed conversion inside steps 1–4 makes the row "check manually" and keep
 | Scan or manual add | Insert a `cart_items` row |
 | Finish trip | For each ingredient, add the cart total to `pantry_items`; set period status to done |
 | Mark recipe cooked | Subtract the scaled recipe amounts from `pantry_items`, never below zero; set `cooked_at` |
-| Edit pantry | Overwrite the row |
+| Edit pantry | Set: overwrite the row. Add or quick adjust: add a signed amount, in any comparable unit, to the row (see `pantry_items`) |

@@ -56,17 +56,30 @@ Notes for later milestones:
 
 Notes for later milestones:
 
-- **The owner applies migration `0002_ingredients.sql` to the dev database** with `npm run db:migrate` (or by restarting the stack). Until then `GET /api/ingredients` fails in development. That command now also loads the seed catalogue.
+- `npm run db:migrate` (and a stack restart) now also loads the seed catalogue.
 - The seed has 433 ingredients, not 300. Its densities and unit weights are typical values written from general knowledge of USDA household measures and baking weight charts. **They have not been checked row by row against a source.** Where a value was not dependable it was left out, so the app says "check manually" instead. Worth a review pass before public launch (M8).
 - M4 resolves LLM-parsed ingredient names with the same `searchIngredients` function, with a stricter similarity cut-off than search-as-you-type uses, and creates unreviewed ingredients when nothing matches. Validate what the model supplies (category, dimension, positive facts) before inserting.
-- M3 needs a way to show an amount in a sensible unit (1500 g as 1.5 kg, or as cups for a volume ingredient). That display helper belongs in `packages/shared/src/units` too.
+- M3 needs a way to show an amount in a sensible unit (1500 g as 1.5 kg, or as cups for a volume ingredient). That display helper belongs in `packages/shared/src/units` too. (M3 added `formatQuantity` and friends in `units/format.ts`; they show an amount in the unit it is stored in. Choosing a better unit automatically is still not built, and M5's report will want it.)
 
-## [ ] M3 — Pantry
+## [x] M3 — Pantry
 
 - Pantry list grouped by category, add by search, edit amount and unit, quick adjust, remove
 - Mobile-first layout; this screen sets the visual style for the rest of the app
 
 **Accept when:** a pantry of 40 items can be entered on a phone without friction, and amounts entered in different units for the same ingredient combine correctly.
+
+**Done (2026-12-28), with one check left for the owner.**
+
+- _Units combine:_ passes. API tests add weight to volume (2 cups of flour + 1 lb = 5.62 cups), volume to weight, weight to a count, a count to weight, and metric to imperial, against the real seed data. The same flour case was repeated through the screen in a browser.
+- _40 items on a phone:_ checked in headless Chrome at phone size (390 × 844, touch): 40 different ingredients entered by search, amount, save, with typed units ("1 gallon", "500 ml"), bare numbers and fractions; all 40 were accepted first time. Each entry is: type a few letters, tap the result, type a number, tap Add; the search box is then focused again. **Not yet tried on a real phone.** The owner should enter a dozen items on their own phone and say where it drags. Two things a desktop browser cannot show: whether the number pad opens by itself when the panel appears, and whether the keyboard stays up between items on iOS.
+
+Notes for later milestones:
+
+- Migrations `0002_ingredients.sql` and `0003_pantry.sql` reached the dev database when the owner restarted the stack on 2026-12-28 (the API container migrates on start), and the rebuilt image has the font package the web app gained.
+- `pantry_items.base_amount` is calculated when the row is written. If an ingredient's density, unit weight or default dimension is later corrected in the seed file, existing rows keep the old base amount until they are next edited. Before the needs report (M5) relies on `base_amount`, either recompute it from `amount` and `unit` when reading, or recompute affected rows in `syncCatalogue`. Recomputing on read is simpler and cannot go stale.
+- The visual style is described at the top of `apps/web/src/styles.css` and in `CLAUDE.md`. The aisle colours in `.aisle[data-section]` are meant to be reused for the shopping list's store sections (M5).
+- The amount panel (`apps/web/src/pantry/AmountPanel.tsx`) is the pattern for M6's "how much did you put in the cart" entry: same input, same unit buttons, same refusal of units that cannot be compared.
+- "Finish trip" (M7) and "mark recipe cooked" (M5/M7) should add and subtract through the same logic as `POST /api/pantry/:ingredientId/adjust`. Move that transaction into a function both can call rather than copying it.
 
 ## [ ] M4 — Recipes
 

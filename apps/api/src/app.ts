@@ -8,6 +8,7 @@ import { registerDevScanLog } from "./devScanLog";
 import type { DevOutbox } from "./email/sender";
 import { registerHouseholdRoutes } from "./household/routes";
 import { registerOriginCheck } from "./http/originCheck";
+import { registerPantryRoutes } from "./pantry/routes";
 import { ProductLookupError, type ProductLookup } from "./products/lookup";
 
 export interface AppDeps {
@@ -44,6 +45,7 @@ export function buildApp(deps: AppDeps) {
     registerAuthRoutes(app, deps.accounts);
     registerHouseholdRoutes(app, deps.accounts);
     registerCatalogueRoutes(app, deps.accounts.db);
+    registerPantryRoutes(app, deps.accounts.db);
   }
 
   const lookupProduct = deps.lookupProduct;

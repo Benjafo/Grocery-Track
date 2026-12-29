@@ -1,22 +1,43 @@
-/* Minimal styling for milestones M0 and M1. The real visual design is set in M3. */
+/*
+ * Grocery Track's visual style, set with the pantry screen in milestone M3.
+ *
+ * The idea: a grocery shelf. Amounts are shown as shelf-edge labels (the yellow
+ * tag, bold condensed numerals); sections are aisle signs with the store's colour
+ * for that aisle; everything else stays plain so the amounts are what you see.
+ *
+ * - Colour: cool paper, white shelves, navy ink, shelf-label yellow. Yellow is for
+ *   amounts and the current choice only. Aisle colours mark sections, nothing else.
+ * - Type: Sofia Sans Condensed (self-hosted) for titles, aisle signs and amounts;
+ *   the system font for everything read as a sentence.
+ * - Shape: small 4px corners, like label stock. Hairlines between rows; no cards,
+ *   no shadows.
+ * - Touch targets are at least 44px.
+ */
 :root {
-  --ink: #14201a;
-  --muted: #5b6b62;
-  --surface: #f6f7f4;
-  --card: #ffffff;
-  --line: #d8ddd6;
-  --accent: #14532d;
-  --ok: #166534;
-  --warn: #92400e;
-  --bad: #991b1b;
-  font-family:
-    system-ui,
-    -apple-system,
-    "Segoe UI",
-    Roboto,
-    sans-serif;
+  --paper: #f2f4f1;
+  --shelf: #ffffff;
+  --ink: #1b2440;
+  --ink-soft: #55607a;
+  --line: #d9dee2;
+  --line-strong: #8b93a7;
+  --tag: #ffd534;
+  --tag-edge: #dfb400;
+  --ok: #1f7a4d;
+  --warn: #9a5b00;
+  --danger: #b3261e;
+
+  --font-display:
+    "Sofia Sans Condensed Variable", "Avenir Next Condensed", "Arial Narrow", system-ui, sans-serif;
+  --font-body: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+
+  --radius: 4px;
+  --tabs-height: 3.5rem;
+
+  font-family: var(--font-body);
+  line-height: 1.45;
   color: var(--ink);
-  background: var(--surface);
+  background: var(--paper);
+  -webkit-text-size-adjust: 100%;
 }
 
 * {
@@ -27,40 +48,206 @@ body {
   margin: 0;
 }
 
-.page {
-  max-width: 40rem;
-  margin: 0 auto;
-  padding: 1rem 1rem calc(2rem + env(safe-area-inset-bottom));
+h1,
+h2 {
+  font-family: var(--font-display);
+  line-height: 1.05;
+  letter-spacing: 0.005em;
 }
 
 h1 {
-  font-size: 1.6rem;
+  font-size: 2.25rem;
+  font-weight: 800;
   margin: 0.5rem 0;
 }
 
 h2 {
-  font-size: 1.1rem;
-  margin: 1.5rem 0 0.5rem;
+  font-size: 1.375rem;
+  font-weight: 700;
+  margin: 1.75rem 0 0.5rem;
 }
 
 a {
-  color: var(--accent);
+  color: var(--ink);
+  text-underline-offset: 0.15em;
+}
+
+:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
 }
 
 .muted {
-  color: var(--muted);
+  color: var(--ink-soft);
 }
 
 .small {
-  font-size: 0.85rem;
+  font-size: 0.875rem;
 }
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* ---------- Page frames ---------- */
+
+/* Signed-out and utility pages. */
+.page {
+  max-width: 34rem;
+  margin: 0 auto;
+  padding: calc(1rem + env(safe-area-inset-top)) 1rem calc(2rem + env(safe-area-inset-bottom));
+}
+
+.page-narrow {
+  max-width: 26rem;
+}
+
+/* Signed-in screens: content above, tabs fixed along the bottom. */
+.shell-main {
+  max-width: 34rem;
+  margin: 0 auto;
+  padding: calc(0.75rem + env(safe-area-inset-top)) 1rem
+    calc(var(--tabs-height) + 2rem + env(safe-area-inset-bottom));
+}
+
+.tabs {
+  position: fixed;
+  inset: auto 0 0 0;
+  display: flex;
+  justify-content: center;
+  padding-bottom: env(safe-area-inset-bottom);
+  background: var(--shelf);
+  border-top: 1px solid var(--line);
+}
+
+.tab {
+  flex: 0 1 17rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.1rem;
+  height: var(--tabs-height);
+  border-top: 4px solid transparent;
+  color: var(--ink-soft);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.tab svg {
+  width: 1.5rem;
+  height: 1.5rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.tab.active {
+  border-top-color: var(--tag);
+  color: var(--ink);
+}
+
+.masthead {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 1rem;
+}
+
+.masthead-count {
+  margin: 0;
+  color: var(--ink-soft);
+}
+
+.topbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+}
+
+.brand {
+  margin: 0.5rem 0;
+  font-family: var(--font-display);
+  font-size: 1.375rem;
+  font-weight: 800;
+}
+
+.brand a {
+  text-decoration: none;
+}
+
+/* ---------- Buttons ---------- */
+
+.button {
+  display: inline-block;
+  min-height: 3rem;
+  padding: 0.7rem 1.1rem;
+  border: 2px solid var(--ink);
+  border-radius: var(--radius);
+  background: var(--ink);
+  color: #fff;
+  font: inherit;
+  font-weight: 700;
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.button-secondary {
+  background: var(--shelf);
+  color: var(--ink);
+}
+
+.button-small {
+  min-height: 2.75rem;
+  padding: 0.4rem 0.8rem;
+  font-size: 0.9375rem;
+}
+
+.button-wide {
+  display: block;
+  width: 100%;
+}
+
+.button:disabled,
+.link-button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.link-button {
+  min-height: 2.75rem;
+  padding: 0 0.25rem;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+  cursor: pointer;
+}
+
+.link-button-danger {
+  color: var(--danger);
+}
+
+/* ---------- Messages ---------- */
 
 .status {
   padding: 0.75rem 1rem;
-  border-radius: 0.5rem;
-  background: var(--card);
   border: 1px solid var(--line);
-  border-left-width: 0.3rem;
+  border-left: 6px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--shelf);
 }
 
 .status-ok {
@@ -73,64 +260,7 @@ a {
 }
 
 .status-unreachable {
-  border-left-color: var(--bad);
-}
-
-.button {
-  display: inline-block;
-  min-height: 2.75rem;
-  padding: 0.65rem 1.1rem;
-  border: 1px solid var(--accent);
-  border-radius: 0.5rem;
-  background: var(--accent);
-  color: #fff;
-  font: inherit;
-  font-weight: 600;
-  text-decoration: none;
-  cursor: pointer;
-}
-
-.button-secondary {
-  background: var(--card);
-  color: var(--accent);
-}
-
-.button-small {
-  min-height: 2.75rem;
-  padding: 0.4rem 0.8rem;
-  font-size: 0.9rem;
-}
-
-.button-wide {
-  display: block;
-  width: 100%;
-  text-align: center;
-}
-
-.button:disabled {
-  opacity: 0.6;
-  cursor: default;
-}
-
-.page-narrow {
-  max-width: 26rem;
-}
-
-.topbar {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 1rem;
-}
-
-.brand {
-  margin: 0.5rem 0;
-  font-weight: 700;
-  color: var(--accent);
-}
-
-.brand a {
-  text-decoration: none;
+  border-left-color: var(--danger);
 }
 
 .status p {
@@ -146,6 +276,35 @@ a {
   margin-top: 1rem;
 }
 
+.confirmation {
+  min-height: 1.45em;
+  margin: 0.375rem 0 0;
+  color: var(--ok);
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+
+.empty {
+  padding: 1.5rem 0;
+  max-width: 26rem;
+}
+
+.empty p {
+  margin: 0;
+  color: var(--ink-soft);
+}
+
+.empty .empty-title {
+  margin-bottom: 0.375rem;
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-size: 1.5rem;
+  font-weight: 700;
+  line-height: 1.1;
+}
+
+/* ---------- Forms ---------- */
+
 .field {
   display: grid;
   gap: 0.3rem;
@@ -157,11 +316,11 @@ a {
 }
 
 .field input {
-  min-height: 2.75rem;
+  min-height: 3rem;
   padding: 0 0.75rem;
-  border: 1px solid var(--line);
-  border-radius: 0.5rem;
-  background: var(--card);
+  border: 1.5px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--shelf);
   color: var(--ink);
   /* 16px or larger stops iOS Safari zooming in when the field is focused. */
   font: inherit;
@@ -169,18 +328,18 @@ a {
 }
 
 .field input[aria-invalid="true"] {
-  border-color: var(--bad);
+  border-color: var(--danger);
 }
 
 .field-hint,
 .field-error {
   margin: 0;
-  font-size: 0.85rem;
-  color: var(--muted);
+  font-size: 0.875rem;
+  color: var(--ink-soft);
 }
 
 .field-error {
-  color: var(--bad);
+  color: var(--danger);
 }
 
 .form-links {
@@ -191,9 +350,437 @@ a {
   margin: 1.25rem 0;
 }
 
+/* ---------- Pantry: finding and adding ---------- */
+
+.finder {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  margin: 0 -1rem;
+  padding: calc(0.5rem + env(safe-area-inset-top)) 1rem 0.5rem;
+  background: var(--paper);
+}
+
+.finder input {
+  width: 100%;
+  height: 3.25rem;
+  padding: 0 0.875rem;
+  border: 2px solid var(--ink);
+  border-radius: var(--radius);
+  background: var(--shelf);
+  color: var(--ink);
+  font: inherit;
+  font-size: 1.0625rem;
+  appearance: none;
+}
+
+.finder input::placeholder {
+  color: var(--ink-soft);
+  opacity: 1;
+}
+
+.finder input:focus-visible {
+  outline: 3px solid var(--tag);
+  outline-offset: 0;
+}
+
+/* ---------- Pantry: aisles and shelves ---------- */
+
+.aisle {
+  margin-top: 1.5rem;
+  --section: var(--line-strong);
+}
+
+.aisle[data-section="produce"] {
+  --section: #2e8b57;
+}
+.aisle[data-section="dairy"] {
+  --section: #3b82c4;
+}
+.aisle[data-section="meat"] {
+  --section: #c8413b;
+}
+.aisle[data-section="bakery"] {
+  --section: #c98a2b;
+}
+.aisle[data-section="pantry"] {
+  --section: #8a6a47;
+}
+.aisle[data-section="frozen"] {
+  --section: #5fb3c9;
+}
+.aisle[data-section="household"] {
+  --section: #7c6bb0;
+}
+
+.aisle .aisle-sign {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin: 0 0 0.5rem;
+  padding-left: 0.625rem;
+  border-left: 6px solid var(--section);
+}
+
+.aisle-count {
+  font-family: var(--font-body);
+  font-size: 0.9375rem;
+  font-weight: 400;
+  color: var(--ink-soft);
+}
+
+.shelf {
+  list-style: none;
+  margin: 0 -1rem;
+  padding: 0;
+  background: var(--shelf);
+  border-block: 1px solid var(--line);
+}
+
+.shelf.results {
+  margin-top: 0.5rem;
+}
+
+.shelf-row {
+  display: flex;
+  align-items: stretch;
+  min-height: 3.5rem;
+}
+
+.shelf-row + .shelf-row {
+  border-top: 1px solid var(--line);
+}
+
+.shelf-name {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.5rem 0.75rem 0.5rem 1rem;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 1.0625rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.shelf-name:focus-visible,
+.stepper button:focus-visible {
+  outline-offset: -3px;
+}
+
+/* Catalogue names are stored lower-case; show them as the start of a sentence. */
+.shelf-name-text {
+  display: block;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.shelf-name-text::first-letter,
+.panel-title::first-letter {
+  text-transform: uppercase;
+}
+
+.shelf-alias {
+  display: block;
+  font-size: 0.875rem;
+  color: var(--ink-soft);
+}
+
+.shelf-row-out .shelf-name-text {
+  color: var(--ink-soft);
+}
+
+/* The shelf-edge label. */
+.tag {
+  flex: none;
+  display: inline-flex;
+  justify-content: center;
+  align-items: baseline;
+  gap: 0.3rem;
+  min-width: 3.25rem;
+  padding: 0.3rem 0.55rem 0.35rem;
+  border-radius: 3px;
+  background: var(--tag);
+  box-shadow: inset 0 -2px 0 var(--tag-edge);
+  color: var(--ink);
+  font-family: var(--font-display);
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.tag-number {
+  font-size: 1.625rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.tag-unit {
+  font-size: 1.0625rem;
+  font-weight: 600;
+}
+
+.tag-out {
+  background: none;
+  box-shadow: inset 0 0 0 1.5px var(--danger);
+  color: var(--danger);
+  font-size: 1.0625rem;
+  font-weight: 700;
+  padding-block: 0.45rem;
+}
+
+.add-mark {
+  flex: none;
+  padding: 0.35rem 0.7rem;
+  border-radius: 3px;
+  box-shadow: inset 0 0 0 1.5px var(--ink);
+  font-family: var(--font-display);
+  font-size: 1.0625rem;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.stepper {
+  flex: none;
+  display: flex;
+}
+
+.stepper button {
+  width: 2.875rem;
+  border: 0;
+  border-left: 1px solid var(--line);
+  background: none;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.stepper button:disabled {
+  color: var(--line-strong);
+  cursor: default;
+}
+
+.stepper svg {
+  width: 1.25rem;
+  height: 1.25rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.5;
+  stroke-linecap: round;
+}
+
+/* ---------- Pantry: the amount panel ---------- */
+
+/* Anchored to the top so the phone keyboard never covers it. */
+.panel {
+  width: 100%;
+  max-width: 34rem;
+  max-height: 100dvh;
+  margin: 0 auto auto;
+  padding: 0;
+  border: 0;
+  border-radius: 0 0 10px 10px;
+  background: var(--shelf);
+  color: var(--ink);
+}
+
+.panel::backdrop {
+  background: rgb(27 36 64 / 0.5);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .panel[open] {
+    animation: panel-down 160ms ease-out;
+  }
+
+  @keyframes panel-down {
+    from {
+      transform: translateY(-1.5rem);
+      opacity: 0;
+    }
+  }
+}
+
+.panel-body {
+  display: grid;
+  gap: 0.75rem;
+  padding: calc(0.5rem + env(safe-area-inset-top)) 1rem 0.75rem;
+}
+
+.panel-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+}
+
+.panel-head .panel-title {
+  margin: 0;
+  font-size: 1.75rem;
+  font-weight: 800;
+}
+
+.segments {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  border: 2px solid var(--ink);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+
+.segments button {
+  min-height: 2.75rem;
+  border: 0;
+  background: var(--shelf);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.segments button[aria-pressed="true"] {
+  background: var(--ink);
+  color: #fff;
+}
+
+.segments button:focus-visible {
+  outline-offset: -5px;
+  outline-color: var(--tag);
+}
+
+.amount-entry {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.amount-entry-label {
+  font-size: 0.9375rem;
+  color: var(--ink-soft);
+}
+
+.amount-entry input {
+  width: 100%;
+  height: 3.5rem;
+  padding: 0 0.75rem;
+  border: 2px solid var(--ink);
+  border-radius: var(--radius);
+  background: var(--shelf);
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-size: 2rem;
+  font-weight: 700;
+}
+
+.amount-entry input[aria-invalid="true"] {
+  border-color: var(--danger);
+}
+
+.amount-entry input:focus-visible {
+  outline: 3px solid var(--tag);
+  outline-offset: 0;
+}
+
+/* One row that scrolls sideways: butter can be measured fourteen ways. */
+.chips {
+  display: flex;
+  gap: 0.5rem;
+  margin: 0 -1rem;
+  padding: 3px 1rem;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.chips::-webkit-scrollbar {
+  display: none;
+}
+
+.chip {
+  flex: none;
+  min-width: 3.25rem;
+  min-height: 2.75rem;
+  padding: 0 0.9rem;
+  border: 1.5px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--shelf);
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+}
+
+.chip[aria-checked="true"] {
+  border-color: var(--ink);
+  background: var(--tag);
+  font-weight: 700;
+}
+
+.panel-extras {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+/* ---------- Household and development pages ---------- */
+
+.scans {
+  list-style: none;
+  margin: 0 0 0.75rem;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--shelf);
+}
+
+.scans li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.25rem 1rem;
+  padding: 0.6rem 0.9rem;
+}
+
+.scans li + li {
+  border-top: 1px solid var(--line);
+}
+
+.scan-value {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 1.1rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.scan-meta {
+  color: var(--ink-soft);
+  font-size: 0.875rem;
+}
+
+.scan-forms {
+  flex-basis: 100%;
+}
+
+.scan-name {
+  flex-basis: 100%;
+  font-size: 1.1rem;
+  font-weight: 600;
+}
+
+.scan-name-missing {
+  color: var(--ink-soft);
+  font-weight: 400;
+  font-style: italic;
+}
+
+.ignored .scan-value {
+  color: var(--ink-soft);
+  font-size: 1rem;
+}
+
 .invite-link {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 0.85rem;
+  font-size: 0.875rem;
   overflow-wrap: anywhere;
   user-select: all;
 }
@@ -202,8 +789,8 @@ a {
   margin: 1rem 0;
   padding: 0.75rem 1rem;
   border: 1px solid var(--line);
-  border-radius: 0.5rem;
-  background: var(--card);
+  border-radius: var(--radius);
+  background: var(--shelf);
 }
 
 .email h2 {
@@ -215,6 +802,8 @@ a {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+/* ---------- Scanner test page ---------- */
 
 .viewfinder {
   position: relative;
@@ -258,16 +847,16 @@ a {
   display: grid;
   gap: 0.25rem;
   flex: 1 1 12rem;
-  font-size: 0.85rem;
-  color: var(--muted);
+  font-size: 0.875rem;
+  color: var(--ink-soft);
 }
 
 .controls select {
   min-height: 2.75rem;
   padding: 0 0.5rem;
-  border: 1px solid var(--line);
-  border-radius: 0.5rem;
-  background: var(--card);
+  border: 1.5px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--shelf);
   color: var(--ink);
   font: inherit;
 }
@@ -275,8 +864,8 @@ a {
 .facts {
   margin: 0;
   border: 1px solid var(--line);
-  border-radius: 0.5rem;
-  background: var(--card);
+  border-radius: var(--radius);
+  background: var(--shelf);
 }
 
 .facts > div {
@@ -291,65 +880,11 @@ a {
 }
 
 .facts dt {
-  color: var(--muted);
+  color: var(--ink-soft);
 }
 
 .facts dd {
   margin: 0;
   font-weight: 600;
   text-align: right;
-}
-
-.scans {
-  list-style: none;
-  margin: 0 0 0.75rem;
-  padding: 0;
-  border: 1px solid var(--line);
-  border-radius: 0.5rem;
-  background: var(--card);
-}
-
-.scans li {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 0.25rem 1rem;
-  padding: 0.6rem 0.9rem;
-}
-
-.scans li + li {
-  border-top: 1px solid var(--line);
-}
-
-.scan-value {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 1.1rem;
-  font-variant-numeric: tabular-nums;
-}
-
-.scan-meta {
-  color: var(--muted);
-  font-size: 0.85rem;
-}
-
-.scan-forms {
-  flex-basis: 100%;
-}
-
-.scan-name {
-  flex-basis: 100%;
-  font-size: 1.1rem;
-  font-weight: 600;
-}
-
-.scan-name-missing {
-  color: var(--muted);
-  font-weight: 400;
-  font-style: italic;
-}
-
-.ignored .scan-value {
-  color: var(--muted);
-  font-size: 1rem;
 }

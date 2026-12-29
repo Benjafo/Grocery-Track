@@ -237,7 +237,7 @@ export function ScanTest() {
   return (
     <main className="page">
       <p>
-        <Link to="/">← Home</Link>
+        <Link to="/">Back to the app</Link>
       </p>
       <h1>Scanner test</h1>
       <p className="muted">

@@ -124,7 +124,7 @@ Global caching by URL and by barcode means popular recipes and products are paid
 | Auth | `POST /auth/signup`, `POST /auth/login`, `POST /auth/logout`, `POST /auth/verify-email`, `POST /auth/resend-verification`, `POST /auth/forgot-password`, `POST /auth/reset-password`, `GET /me` |
 | Household | `GET /household`, `POST /household/invites`, `GET /household/invites`, `DELETE /household/invites/:id`, `GET /invites/:token` (no session; the secret link is the access check), `POST /invites/:token/accept` |
 | Ingredients | `GET /ingredients?q=` |
-| Pantry | `GET /pantry`, `PUT /pantry/:ingredientId`, `DELETE /pantry/:ingredientId` |
+| Pantry | `GET /pantry`, `PUT /pantry/:ingredientId` (set the amount), `POST /pantry/:ingredientId/adjust` (add or take away, in any comparable unit), `DELETE /pantry/:ingredientId` |
 | Recipes | `POST /recipes/import`, `POST /recipes`, `GET /recipes`, `GET/PUT/DELETE /recipes/:id` |
 | Periods | `POST /periods`, `GET /periods`, `GET/PUT /periods/:id`, `POST/DELETE /periods/:id/recipes`, `POST/DELETE /periods/:id/extras` |
 | Report | `GET /periods/:id/needs` |

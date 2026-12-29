@@ -1,13 +1,15 @@
+import "@fontsource-variable/sofia-sans-condensed";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { BrowserRouter, Route, Routes } from "react-router";
+import { BrowserRouter, Navigate, Route, Routes } from "react-router";
 import { RequireAuth } from "./components/RequireAuth";
 import { AcceptInvite } from "./pages/AcceptInvite";
 import { DevEmails } from "./pages/DevEmails";
 import { ForgotPassword } from "./pages/ForgotPassword";
-import { Home } from "./pages/Home";
+import { Household } from "./pages/Household";
 import { Login } from "./pages/Login";
+import { Pantry } from "./pages/Pantry";
 import { ResetPassword } from "./pages/ResetPassword";
 import { ScanTest } from "./pages/ScanTest";
 import { Signup } from "./pages/Signup";
@@ -26,11 +28,21 @@ createRoot(root).render(
     <QueryClientProvider client={queryClient}>
       <BrowserRouter>
         <Routes>
+          {/* The pantry is the home screen. */}
+          <Route path="/" element={<Navigate to="/pantry" replace />} />
           <Route
-            path="/"
+            path="/pantry"
             element={
               <RequireAuth>
-                <Home />
+                <Pantry />
+              </RequireAuth>
+            }
+          />
+          <Route
+            path="/household"
+            element={
+              <RequireAuth>
+                <Household />
               </RequireAuth>
             }
           />

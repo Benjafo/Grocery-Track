@@ -52,6 +52,13 @@ export const api = {
   ): Promise<z.infer<Schema>> {
     return schema.parse(await request("POST", path, body));
   },
+  async put<Schema extends z.ZodType>(
+    path: string,
+    body: unknown,
+    schema: Schema,
+  ): Promise<z.infer<Schema>> {
+    return schema.parse(await request("PUT", path, body));
+  },
   /** A POST whose response body is not needed. */
   async send(path: string, body?: unknown): Promise<void> {
     await request("POST", path, body);

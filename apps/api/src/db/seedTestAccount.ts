@@ -7,7 +7,7 @@ import { households, sessions, users } from "./schema";
 // repository), so this account must never exist in a database the internet can reach.
 export const TEST_ACCOUNT = {
   email: "test@example.com",
-  password: "grocery-test-1234",
+  password: "Password123!",
   displayName: "Test User",
   householdName: "Test household",
 } as const;

@@ -25,6 +25,6 @@ export function testDatabaseUrl(): string {
  */
 export async function resetDb(db: Db): Promise<void> {
   await db.execute(
-    sql`truncate table household_invites, email_tokens, sessions, users, households restart identity cascade`,
+    sql`truncate table pantry_items, household_invites, email_tokens, sessions, users, households restart identity cascade`,
   );
 }

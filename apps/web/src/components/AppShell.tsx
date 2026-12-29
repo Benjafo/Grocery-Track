@@ -1,0 +1,27 @@
+import type { ReactNode } from "react";
+import { NavLink } from "react-router";
+
+/** The frame around every signed-in screen: the content, and the tabs along the bottom. */
+export function AppShell({ children }: { children: ReactNode }) {
+  return (
+    <div className="shell">
+      <main className="shell-main">{children}</main>
+      <nav className="tabs" aria-label="Main">
+        <NavLink to="/pantry" className="tab">
+          {/* A jar */}
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M8 3h8M7 7h10M7 7c-1.2.8-2 2-2 3.5V19a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-8.500c0-1.500-.8-2.700-2-3.500M7 3v4M17 3v4M5 13h14" />
+          </svg>
+          Pantry
+        </NavLink>
+        <NavLink to="/household" className="tab">
+          {/* A house */}
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M4 11l8-7 8 7M6 9.500V20h12V9.500M10 20v-6h4v6" />
+          </svg>
+          Household
+        </NavLink>
+      </nav>
+    </div>
+  );
+}
