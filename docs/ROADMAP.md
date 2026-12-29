@@ -59,7 +59,7 @@ Notes for later milestones:
 - `npm run db:migrate` (and a stack restart) now also loads the seed catalogue.
 - The seed has 433 ingredients, not 300. Its densities and unit weights are typical values written from general knowledge of USDA household measures and baking weight charts. **They have not been checked row by row against a source.** Where a value was not dependable it was left out, so the app says "check manually" instead. Worth a review pass before public launch (M8).
 - M4 resolves LLM-parsed ingredient names with the same `searchIngredients` function, with a stricter similarity cut-off than search-as-you-type uses, and creates unreviewed ingredients when nothing matches. Validate what the model supplies (category, dimension, positive facts) before inserting.
-- M3 needs a way to show an amount in a sensible unit (1500 g as 1.5 kg, or as cups for a volume ingredient). That display helper belongs in `packages/shared/src/units` too. (M3 added `formatQuantity` and friends in `units/format.ts`; they show an amount in the unit it is stored in. Choosing a better unit automatically is still not built, and M5's report will want it.)
+- M3 needs a way to show an amount in a sensible unit (1500 g as 1.5 kg, or as cups for a volume ingredient). That display helper belongs in `packages/shared/src/units` too. (M3 added `formatQuantity` and friends in `units/format.ts`; they show an amount in the unit it is stored in. Choosing a better unit automatically is still not built, and M5's report will want it. M5 chose the report's unit inside `needs`, decision 39; the pantry and recipe screens still show the unit as stored.)
 
 ## [x] M3 — Pantry
 
@@ -109,13 +109,54 @@ Notes for later milestones:
 - `searchIngredients` now takes the household id (it hides other households' unreviewed ingredients). M6's product mapping should call `findIngredients`, as recipe resolution does.
 - Recipe images: `image_url` is stored but nothing shows it. Showing another site's image means hot-linking it; decide with the licence questions in M8.
 
-## [ ] M5 — Periods and the needs report
+## [x] M5 — Periods and the needs report
 
 - Create and edit periods; add recipes with target servings; add extras
 - The `needs` function in `packages/shared` with thorough unit tests
 - Report screen: required, on hand, to buy, with status per row and separate sections for "check manually" and "assumed on hand"
 
 **Accept when:** for a hand-worked example of three recipes against a known pantry, the report matches the hand calculation exactly, including one row that correctly lands in "check manually".
+
+**Done (2026-12-29).** The example below is checked in three places: a unit test of `needs` with made-up catalogue facts, an API test against the real seed catalogue, and a walk through the screens in headless Chrome at phone size (390 × 844), where every row's text was compared with the hand calculation. **Not yet tried on a real phone.**
+
+The example. Three recipes, two extras, a pantry of seven:
+
+| Recipe | Serves | Planned for | Scale | Lines |
+|---|---|---|---|---|
+| Pancakes | 4 | 6 | × 1.5 | 2 cups flour, 2 eggs, 1½ cups milk, 2 tbsp butter, salt |
+| Spinach rice | 2 | 2 | × 1 | 1 cup white rice, 2 cups spinach, 1 onion, 2 cloves garlic, 1 tbsp olive oil, salt to taste, 2 tbsp parmesan (optional) |
+| Tomato chicken | 4 | 2 | × 0.5 | 1 lb chicken breast, 1 onion, 4 cloves garlic, 200 g spinach, 2 tbsp olive oil, 100 g flour, "1 (28 oz) can crushed tomatoes" (no ingredient chosen) |
+
+Extras: 6 eggs, and "paper towels" as free text. Pantry: flour 0.5 lb, eggs 4, milk 1 gallon, butter 1 stick, yellow onion 1, spinach 150 g, olive oil 1 cup.
+
+| Ingredient | By hand | Required | On hand | To buy | Status |
+|---|---|---|---|---|---|
+| All-purpose flour | 3 cups × 236.59 ml × 0.53 g/ml = 376.2 g, plus 50 g, is 426.2 g | 0.94 lb | 0.5 lb | 0.44 lb | Partly covered |
+| Egg | 2 × 1.5 + 6 | 9 | 4 | 5 | Partly covered |
+| Milk | 1.5 cups × 1.5; a gallon is 16 cups | 2.25 cups | 16 cups | none | Covered |
+| Butter | 3 tbsp × 14.79 ml × 0.96 g/ml = 42.6 g; a stick is 113 g | 0.377 sticks | 1 stick | none | Covered |
+| Olive oil | 1 tbsp + 2 tbsp × 0.5; a cup is 16 tbsp | 2 tbsp | 16 tbsp | none | Covered |
+| Yellow onion | 1 + 1 × 0.5 | 1.5 | 1 | 0.5 | Partly covered |
+| Garlic | 2 + 4 × 0.5 | 4 cloves | none | 4 cloves | Missing |
+| White rice | 1 cup | 1 cup | none | 1 cup | Missing |
+| Chicken breast | 1 lb × 0.5 | 0.5 lb | none | 0.5 lb | Missing |
+| Spinach | 2 cups (no density for spinach, so cups cannot be counted) and 200 g × 0.5 = 100 g | shown as stated | 150 g | no number | **Check manually** |
+| Salt | a staple with no pantry row | not compared | | | Assumed on hand |
+
+Also listed, outside the rows: the crushed tomatoes line under "Not matched to an ingredient" (× 0.5), paper towels under "Other items", and the parmesan under "Optional, not counted". The report's headline reads "7 to buy, 2 to check, 3 covered".
+
+What exists: `needs` (49 tests); period routes with the report endpoint (37 tests, including a 401 for each of the 11 routes and another household getting nothing from any of them); the Shopping tab with the period list, new and edit form, plan screen (recipe picker, servings stepper and panel, extras by ingredient or as free text) and the report screen (33 tests of its view logic). 792 tests in all (API 377, web 93, shared 322). Migration `0005_periods.sql` only adds tables and was applied to the dev database on 2026-12-29.
+
+Notes for later milestones:
+
+- **The cart is not in `needs` yet (M6).** Steps 4 and 5 of the calculation in `DATA_MODEL.md` (in cart, remaining) were left for the milestone that creates `cart_items`. Add a `cart` list to `NeedsInput` and `inCart` and `remaining` to each row; a cart amount that cannot be converted makes the row "check manually" like any other.
+- **Period status never changes yet (M6).** Every period is `planning`. The API does not accept a status from the client; starting to shop and finishing the trip should set it.
+- **Cooked recipes (M6).** `period_recipes.cooked_at` exists and `needs` already leaves a cooked recipe out, but nothing sets it. See the M3 note on sharing the pantry adjustment.
+- **Amounts still read as decimals.** The report shows "0.5 onions" and "0.377 sticks". The M4 note on fractions stands, and a count to buy could reasonably round up to a whole one; neither was done, so that what is shown is exactly what was calculated.
+- **No "close enough" threshold.** Needing 0.94 lb with 0.93 lb on hand is "partly covered, buy 0.01 lb". Decide with real use whether a small shortfall should count as covered.
+- **Optional lines are always left out.** `needs` takes `includeOptional`, but no screen sets it.
+- **Not tried on a real phone.** The owner should plan one real week on their phone. The date boxes are the browser's own, so their look differs between iOS and Android.
+- **The remaining list (M6)** should reuse `layoutReport` in `apps/web/src/periods/reportView.ts`, which already groups what is to buy by store section in walking order.
 
 ## [ ] M6 — Shopping mode
 
@@ -126,6 +167,7 @@ Notes for later milestones:
 - Cart view, remove from cart, remaining list grouped by store section
 - Cart refetch so two shoppers stay in step
 - Finish trip moves the cart to the pantry; mark cooked deducts from the pantry
+- Carried over from M5: add the cart to `needs` (in cart, remaining), and move a period from planning to shopping to done
 
 **Accept when:** a real shopping trip of 20 or more items is completed with the app, including at least one unknown barcode, one produce item and one variable-weight item.
 

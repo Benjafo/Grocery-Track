@@ -118,7 +118,7 @@ A pantry amount is only accepted in a unit that can be converted to the ingredie
 
 Adding to a row (`POST /pantry/:ingredientId/adjust`) converts the added amount to the base unit, adds it to `base_amount`, and rewrites `amount` in the unit the row already had. The row is locked while this happens, so two people adjusting at once both count. The result stops at zero. A row at zero stays in the pantry, shown as "Out", until it is removed.
 
-`base_amount` is calculated when the row is written. See the note in `ROADMAP.md` (M3) about catalogue corrections made afterwards.
+`base_amount` is calculated when the row is written, so it can be out of date after a catalogue correction. The needs report does not read it: it converts `amount` and `unit` afresh (decision 37).
 
 ### `product_overrides`
 A household's own answer for a barcode. Wins over `products`.
@@ -144,13 +144,29 @@ A row here also records that the household has confirmed this barcode, so later 
 | optional | boolean | Optional lines are excluded from the report by default |
 
 ### `periods`
-`id`, `household_id`, `name`, `starts_on`, `ends_on`, `status` (planning, shopping, done).
+`id`, `household_id`, `name`, `starts_on`, `ends_on` (dates, the last not before the first), `status` (planning, shopping, done), `created_at`, `updated_at`.
+
+`status` starts as planning and is not accepted from the client. Nothing changes it until M6.
 
 ### `period_recipes`
-`period_id`, `recipe_id`, `servings` (the target, used to scale), `cooked_at` (null until cooked).
+| Column | Type | Notes |
+|---|---|---|
+| period_id, recipe_id | uuid | Composite primary key: a recipe is planned once per period. Deleting either deletes the row (decision 43) |
+| household_id | uuid | The same household as the period, repeated so queries go through `ownedBy` |
+| servings | numeric, null | The target, used to scale. Null means as written. Only accepted when the recipe states its own servings (decision 36) |
+| cooked_at | timestamptz, null | Null until cooked. Nothing sets it until M6 |
+| created_at | timestamptz | Order on the plan screen |
 
 ### `period_extras`
-Non-recipe items. `id`, `period_id`, `ingredient_id` (null for free-text items), `label` (free text), `amount`, `unit`.
+Non-recipe items.
+
+| Column | Type | Notes |
+|---|---|---|
+| id | uuid | |
+| period_id, household_id | uuid | As above |
+| ingredient_id | uuid, null | Null for a free-text item |
+| label | text, null | The free text. A check constraint requires exactly one of `ingredient_id` and `label` |
+| amount, unit | null allowed | Null together. Only for an ingredient, and only in a unit that can be compared for it (decision 42) |
 
 ### `cart_items`
 Append-only record of what went in the cart.
@@ -178,19 +194,29 @@ One row per attempt, written after the call whether it succeeded or not (decisio
 A pure function in `packages/shared`:
 
 ```
-needs(periodRecipes, extras, pantry, cart, ingredients) → rows[]
+needs({ recipes, extras, pantry, ingredients }, options) → { rows, unmatched, otherItems, optionalSkipped }
 ```
+
+It lives in `packages/shared/src/needs.ts`. `GET /periods/:id/needs` gathers the four lists for one household and calls it; the web app only lays the result out.
 
 For each ingredient:
 
-1. **required** = sum over the period's uncooked recipes of each line's amount × (target servings ÷ recipe servings), plus extras, converted to the ingredient's default dimension.
-2. **on hand** = the pantry amount.
-3. **to buy** = max(required − on hand, 0).
-4. **in cart** = sum of non-removed cart rows.
-5. **remaining** = max(to buy − in cart, 0).
+1. **required** = sum over the period's uncooked recipes of each line's amount × (target servings ÷ recipe servings), plus extras, converted to the ingredient's default dimension. No target means × 1.
+2. **on hand** = the pantry's amount and unit, converted afresh (decision 37).
+3. **to buy** = max(required − on hand, 0), in the unit the row is shown in (decision 39).
+4. **in cart** = sum of non-removed cart rows. _Not built: M6._
+5. **remaining** = max(to buy − in cart, 0). _Not built: M6._
 6. **status** = covered, partly covered, missing, check manually, or assumed on hand.
 
-Any failed conversion inside steps 1–4 makes the row "check manually" and keeps the unconverted amounts for display.
+Any failed conversion makes the row "check manually": it has no to-buy number, and each amount is kept as it was stated (`parts`), with the reason it could not be counted. The same goes for an amount that cannot be scaled (decision 36) or read.
+
+Besides the rows:
+
+- **unmatched**: recipe lines with no ingredient chosen, with the scale that would apply.
+- **otherItems**: free-text extras.
+- **optionalSkipped**: optional lines, which are left out of the sums unless `includeOptional` is set.
+
+An ingredient needed in no stated amount has `required` null and `unquantified` true (decision 40). A staple with no pantry row is "assumed on hand" (decision 38).
 
 ## State changes
 

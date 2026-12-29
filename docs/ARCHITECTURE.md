@@ -132,7 +132,7 @@ The input figure for a recipe includes the catalogue's reviewed names (decision 
 | Ingredients | `GET /ingredients?q=` |
 | Pantry | `GET /pantry`, `PUT /pantry/:ingredientId` (set the amount), `POST /pantry/:ingredientId/adjust` (add or take away, in any comparable unit), `DELETE /pantry/:ingredientId` |
 | Recipes | `POST /recipes/import`, `POST /recipes`, `GET /recipes`, `GET/PUT/DELETE /recipes/:id` |
-| Periods | `POST /periods`, `GET /periods`, `GET/PUT /periods/:id`, `POST/DELETE /periods/:id/recipes`, `POST/DELETE /periods/:id/extras` |
+| Periods | `POST /periods`, `GET /periods`, `GET/PUT/DELETE /periods/:id`, `PUT/DELETE /periods/:id/recipes/:recipeId` (PUT plans the recipe or changes its servings, so a repeated tap is harmless), `POST /periods/:id/extras`, `PUT/DELETE /periods/:id/extras/:extraId` |
 | Report | `GET /periods/:id/needs` |
 | Shopping | `GET /products/:gtin`, `PUT /products/:gtin/override`, `POST /periods/:id/cart`, `GET /periods/:id/cart`, `DELETE /periods/:id/cart/:itemId`, `POST /periods/:id/finish` |
 | Cooking | `POST /periods/:id/recipes/:recipeId/cooked` |

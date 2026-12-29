@@ -2,7 +2,7 @@
 
 A public web app for households to track pantry quantities, import the recipes they plan to cook in a shopping period, see what they have versus what they need, and scan barcodes in the store so the remaining-to-buy list updates live.
 
-**Status (2026-12-29): M0 (skeleton, scanner), M1 (accounts, households), M2 (units, ingredient catalogue), M3 (pantry, visual style) and M4 (recipes) are built.** Next is M5 in `docs/ROADMAP.md`. Three boxes wait on the owner: M0 (rescan real packages on a phone), M3 (try entering a pantry on a phone), and M4, whose box stays unticked until ten real recipes have been imported with a Claude API key set. **No key is configured, so the real model has never been called**; see M4 in the roadmap before touching the reader.
+**Status (2026-12-29): M0 (skeleton, scanner), M1 (accounts, households), M2 (units, ingredient catalogue), M3 (pantry, visual style), M4 (recipes) and M5 (periods, needs report) are built.** Next is M6 in `docs/ROADMAP.md`. Three boxes wait on the owner: M0 (rescan real packages on a phone), M3 (try entering a pantry on a phone; the same goes for planning a week, M5), and M4, whose box stays unticked until ten real recipes have been imported with a Claude API key set. **No key is configured, so the real model has never been called**; see M4 in the roadmap before touching the reader.
 
 ## Read before working
 
@@ -88,6 +88,17 @@ After changing any `package.json`, rebuild the image: dependencies live inside i
 - Raw decoder reads are never trusted directly. Pass them through `createScanFilter` (three agreeing reads, compared as GTINs) and act only on the `accepted` outcome. Store and compare product numbers only in the 14-digit form from `normalizeGtin`.
 - `/scan-test` and the API's `/api/dev/scan-log` routes are throwaway M0 tooling. The dev routes are not registered when `NODE_ENV=production`.
 
+## Periods and the needs report (M5)
+
+- **The calculation is `needs` in `packages/shared/src/needs.ts`** (rule 2), with its tests beside it. The API gathers a period's recipes, extras, pantry rows and ingredients and calls it; the web app lays the result out. Neither does arithmetic on amounts. The hand-worked example in `docs/ROADMAP.md` (M5) is repeated in `needs.test.ts` and in the API's `periods/routes.test.ts`; change the behaviour and all three must still agree.
+- **The cart is not in `needs` yet.** M6 adds `cart` to `NeedsInput` and `inCart` / `remaining` to each row. Period `status` and `cooked_at` exist but nothing sets them until M6; the API does not take a status from the client.
+- **Rules `needs` follows**, each a decision in `docs/DECISIONS.md`: the pantry is converted afresh from `amount` and `unit`, never read from `base_amount` (37); a row's three amounts share one unit and to buy is their difference as shown (39); any amount that cannot be converted, scaled or read makes the row `check_manually` with no to-buy number (rule 3, 36); a staple is assumed on hand only while the pantry has no row for it (38); nothing is dropped, so unmatched lines, optional lines and free-text extras come back in their own lists (41).
+- **Routes** are in `apps/api/src/periods/routes.ts`: `GET/POST /api/periods`, `GET/PUT/DELETE /api/periods/:id`, `PUT/DELETE /api/periods/:id/recipes/:recipeId` (PUT plans a recipe or changes its servings), `POST /api/periods/:id/extras`, `PUT/DELETE /api/periods/:id/extras/:extraId`, `GET /api/periods/:id/needs`. Schemas are in `packages/shared/src/period.ts`.
+- **A unit someone chooses must be comparable** (pantry amounts, extras): check it with `toBaseOrReply` in `apps/api/src/catalogue/comparable.ts`, which answers 400 naming the units that work. A recipe line is the exception and keeps its own unit (decision 32).
+- **Web:** screens are `apps/web/src/pages/Periods.tsx`, `PeriodNew.tsx`, `PeriodDetail.tsx` (the plan; also the edit form) and `PeriodNeeds.tsx` (the report), with panels and hooks in `apps/web/src/periods`. Pure view logic is in `periods/periodView.ts` (days, servings, reading an extra) and `periods/reportView.ts` (sections, wording), both with tests. The report's wording tests run on rows made by the real `needs`.
+- **On the report**, a number to buy is a `.tag`; "Check" and "Fill in" are `.flag`s; "Have" is a `.mark-ok`. A check-manually row shows each amount as stated and never a total.
+- **A panel is a `<Panel>`** (`apps/web/src/components/Panel.tsx`): the dialog frame, title, Cancel, Escape and tap-outside. `AmountPanel`, `LinePanel` and the period panels all use it; do not write another dialog.
+
 ## Recipes and the line reader (M4)
 
 - **No API key is normal.** `ANTHROPIC_API_KEY` is optional. Without it the server warns once at start, `lineReader` is null, and nothing can call the LLM (decision 26). Never make a code path that needs the key to work.
@@ -107,7 +118,7 @@ After changing any `package.json`, rebuild the image: dependencies live inside i
 - **Pantry routes** are in `apps/api/src/pantry/routes.ts`: `GET /api/pantry`, `PUT /api/pantry/:ingredientId` (set), `POST /api/pantry/:ingredientId/adjust` (add a signed amount in any comparable unit; locks the row), `DELETE`. Schemas are in `packages/shared/src/pantry.ts`.
 - **A pantry amount must be in one of `usableUnits(ingredient)`**; anything else is a 400, never a stored row without a base amount (decision 21). `base_amount` is always in `BASE_UNIT[ingredient.defaultDimension]`.
 - **Showing an amount:** `formatQuantity`, `formatAmount`, `unitText` and `adjustStep` from `@grocery-track/shared`, and the `AmountTag` component for the yellow label. Do not format numbers or pluralise units in a component.
-- **Screens for signed-in users** render inside `AppShell` (`apps/web/src/components/AppShell.tsx`), which adds the bottom tabs. Add a tab there when a milestone adds a top-level screen (Pantry, Recipes, Household so far).
+- **Screens for signed-in users** render inside `AppShell` (`apps/web/src/components/AppShell.tsx`), which adds the bottom tabs. Add a tab there when a milestone adds a top-level screen (Pantry, Recipes, Shopping, Household so far).
 - **Visual style** is described at the top of `apps/web/src/styles.css`; read it before adding a screen. In short: an amount is a `.tag` (yellow shelf label, `--font-display`); a list is a `.shelf` of `.shelf-row`s under an `.aisle-sign` whose colour comes from `data-section`; yellow is for amounts and the current choice only; corners are `--radius`; no cards, no shadows; touch targets at least 44px. Entering an amount anywhere reuses `AmountPanel`.
 - Pure view logic for the pantry (section order, which unit to offer first, reading the amount box) is in `apps/web/src/pantry/pantryView.ts`, with tests. It decides what to show; it does no quantity maths.
 

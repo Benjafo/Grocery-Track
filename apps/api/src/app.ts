@@ -9,6 +9,7 @@ import type { DevOutbox } from "./email/sender";
 import { registerHouseholdRoutes } from "./household/routes";
 import { registerOriginCheck } from "./http/originCheck";
 import { registerPantryRoutes } from "./pantry/routes";
+import { registerPeriodRoutes } from "./periods/routes";
 import { ProductLookupError, type ProductLookup } from "./products/lookup";
 import { registerRecipeRoutes, type RecipeOptions } from "./recipes/routes";
 
@@ -52,6 +53,7 @@ export function buildApp(deps: AppDeps) {
     registerHouseholdRoutes(app, deps.accounts);
     registerCatalogueRoutes(app, deps.accounts.db);
     registerPantryRoutes(app, deps.accounts.db);
+    registerPeriodRoutes(app, deps.accounts.db, { now: deps.accounts.now });
     registerRecipeRoutes(app, deps.accounts.db, {
       now: deps.accounts.now,
       ...(deps.recipes ?? { lineReader: null }),

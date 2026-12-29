@@ -21,6 +21,13 @@ export function AppShell({ children }: { children: ReactNode }) {
           </svg>
           Recipes
         </NavLink>
+        <NavLink to="/periods" className="tab">
+          {/* A shopping basket */}
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M3 9h18l-2 11H5zM8 9l4-6 4 6M9 13v3M12 13v3M15 13v3" />
+          </svg>
+          Shopping
+        </NavLink>
         <NavLink to="/household" className="tab">
           {/* A house */}
           <svg viewBox="0 0 24 24" aria-hidden="true">

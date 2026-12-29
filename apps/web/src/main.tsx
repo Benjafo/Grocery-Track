@@ -10,6 +10,10 @@ import { ForgotPassword } from "./pages/ForgotPassword";
 import { Household } from "./pages/Household";
 import { Login } from "./pages/Login";
 import { Pantry } from "./pages/Pantry";
+import { PeriodDetail } from "./pages/PeriodDetail";
+import { PeriodNeeds } from "./pages/PeriodNeeds";
+import { PeriodNew } from "./pages/PeriodNew";
+import { Periods } from "./pages/Periods";
 import { RecipeDetail } from "./pages/RecipeDetail";
 import { RecipeNew } from "./pages/RecipeNew";
 import { Recipes } from "./pages/Recipes";
@@ -70,6 +74,46 @@ createRoot(root).render(
             element={
               <RequireAuth>
                 <RecipeDetail editing />
+              </RequireAuth>
+            }
+          />
+          <Route
+            path="/periods"
+            element={
+              <RequireAuth>
+                <Periods />
+              </RequireAuth>
+            }
+          />
+          <Route
+            path="/periods/new"
+            element={
+              <RequireAuth>
+                <PeriodNew />
+              </RequireAuth>
+            }
+          />
+          <Route
+            path="/periods/:id"
+            element={
+              <RequireAuth>
+                <PeriodDetail />
+              </RequireAuth>
+            }
+          />
+          <Route
+            path="/periods/:id/edit"
+            element={
+              <RequireAuth>
+                <PeriodDetail editing />
+              </RequireAuth>
+            }
+          />
+          <Route
+            path="/periods/:id/needs"
+            element={
+              <RequireAuth>
+                <PeriodNeeds />
               </RequireAuth>
             }
           />

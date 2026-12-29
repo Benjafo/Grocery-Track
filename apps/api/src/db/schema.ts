@@ -3,6 +3,7 @@ import { sql } from "drizzle-orm";
 import {
   boolean,
   check,
+  date,
   index,
   integer,
   jsonb,
@@ -247,6 +248,93 @@ export const recipeIngredients = pgTable(
     check(
       "recipe_ingredients_amount_with_unit",
       sql`(${table.amount} is null) = (${table.unit} is null)`,
+    ),
+  ],
+);
+
+export const periodStatus = pgEnum("period_status", ["planning", "shopping", "done"]);
+
+/** Household-owned. One round of shopping: the recipes planned and the extras wanted. */
+export const periods = pgTable(
+  "periods",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    householdId: uuid("household_id")
+      .notNull()
+      .references(() => households.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    /** Calendar days, "2027-01-04": no time and no time zone. */
+    startsOn: date("starts_on", { mode: "string" }).notNull(),
+    endsOn: date("ends_on", { mode: "string" }).notNull(),
+    status: periodStatus("status").notNull().default("planning"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [
+    index("periods_household_idx").on(table.householdId, table.startsOn),
+    check("periods_days_in_order", sql`${table.endsOn} >= ${table.startsOn}`),
+  ],
+);
+
+/** A recipe planned for a period. Removing the recipe or the period removes the row. */
+export const periodRecipes = pgTable(
+  "period_recipes",
+  {
+    periodId: uuid("period_id")
+      .notNull()
+      .references(() => periods.id, { onDelete: "cascade" }),
+    recipeId: uuid("recipe_id")
+      .notNull()
+      .references(() => recipes.id, { onDelete: "cascade" }),
+    /** Repeated from the period so every query on this table can be household-scoped. */
+    householdId: uuid("household_id")
+      .notNull()
+      .references(() => households.id, { onDelete: "cascade" }),
+    /** How many to cook for. Null: the recipe as written. */
+    servings: numeric("servings", { precision: 8, scale: 2, mode: "number" }),
+    /** Null until cooked (M6). A cooked recipe is left out of the needs report. */
+    cookedAt: timestamp("cooked_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.periodId, table.recipeId] }),
+    index("period_recipes_household_idx").on(table.householdId),
+    check("period_recipes_servings_positive", sql`${table.servings} > 0`),
+  ],
+);
+
+/** Something wanted that no recipe asks for: an ingredient, or a line of free text. */
+export const periodExtras = pgTable(
+  "period_extras",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    periodId: uuid("period_id")
+      .notNull()
+      .references(() => periods.id, { onDelete: "cascade" }),
+    /** Repeated from the period so every query on this table can be household-scoped. */
+    householdId: uuid("household_id")
+      .notNull()
+      .references(() => households.id, { onDelete: "cascade" }),
+    /** Null for a free-text item such as "paper towels". */
+    ingredientId: uuid("ingredient_id").references(() => ingredients.id),
+    /** The free text. Null when `ingredientId` is set. */
+    label: text("label"),
+    /** Null amount and unit: any amount will do. Always null for free text. */
+    amount: numeric("amount", { precision: 12, scale: 3, mode: "number" }),
+    unit: text("unit"),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    index("period_extras_period_idx").on(table.periodId),
+    index("period_extras_household_idx").on(table.householdId),
+    check("period_extras_amount_positive", sql`${table.amount} > 0`),
+    check(
+      "period_extras_amount_with_unit",
+      sql`(${table.amount} is null) = (${table.unit} is null)`,
+    ),
+    check(
+      "period_extras_ingredient_or_label",
+      sql`(${table.ingredientId} is null) <> (${table.label} is null)`,
     ),
   ],
 );

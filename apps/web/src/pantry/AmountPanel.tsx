@@ -9,6 +9,7 @@ import {
 } from "@grocery-track/shared";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { errorMessage } from "../api/client";
+import { Panel } from "../components/Panel";
 import { readAmountEntry, unitChoiceLabel, unitChoices } from "./pantryView";
 import { useRemoveItem, useSaveAmount } from "./usePantry";
 
@@ -27,9 +28,7 @@ interface AmountPanelProps {
  * of the screen, not the bottom, so the phone keyboard never covers it.
  */
 export function AmountPanel({ ingredient, existing, startIn, onClose }: AmountPanelProps) {
-  const dialogRef = useRef<HTMLDialogElement>(null);
   const amountRef = useRef<HTMLInputElement>(null);
-  const titleId = useId();
   const errorId = useId();
 
   const [mode, setMode] = useState<"add" | "set">(existing ? startIn : "add");
@@ -45,9 +44,7 @@ export function AmountPanel({ ingredient, existing, startIn, onClose }: AmountPa
   const choices = unitChoices(ingredient, existing?.unit);
 
   useEffect(() => {
-    const dialog = dialogRef.current;
-    if (dialog && !dialog.open) dialog.showModal();
-    // Opening a dialog focuses its first control (Cancel); the amount is what
+    // Opening the panel focuses its first control (Cancel); the amount is what
     // gets typed, so put the cursor there and bring up the keypad.
     amountRef.current?.focus();
   }, []);
@@ -121,110 +118,90 @@ export function AmountPanel({ ingredient, existing, startIn, onClose }: AmountPa
   }
 
   return (
-    <dialog
-      ref={dialogRef}
-      className="panel"
-      aria-labelledby={titleId}
-      onClose={() => onClose(null)}
-      // A tap on the dimmed area outside the panel closes it.
-      onClick={(event) => {
-        if (event.target === dialogRef.current) dialogRef.current?.close();
-      }}
-    >
-      <form className="panel-body" onSubmit={submit} noValidate>
-        <div className="panel-head">
-          <h2 id={titleId} className="panel-title">
-            {ingredient.name}
-          </h2>
-          <button type="button" className="link-button" onClick={() => dialogRef.current?.close()}>
-            Cancel
+    <Panel title={ingredient.name} onClose={() => onClose(null)} onSubmit={submit}>
+      {existing && (
+        <div className="segments" role="group" aria-label="What to change">
+          <button type="button" aria-pressed={mode === "set"} onClick={() => chooseMode("set")}>
+            Set what you have
+          </button>
+          <button type="button" aria-pressed={mode === "add"} onClick={() => chooseMode("add")}>
+            Add more
           </button>
         </div>
+      )}
 
-        {existing && (
-          <div className="segments" role="group" aria-label="What to change">
-            <button type="button" aria-pressed={mode === "set"} onClick={() => chooseMode("set")}>
-              Set what you have
-            </button>
-            <button type="button" aria-pressed={mode === "add"} onClick={() => chooseMode("add")}>
-              Add more
-            </button>
-          </div>
-        )}
+      <label className="amount-entry">
+        <span className="amount-entry-label">
+          {mode === "add" && existing
+            ? `Adding to ${formatQuantity(existing, ingredient.countLabel)}`
+            : "How much do you have?"}
+        </span>
+        <input
+          // A text box that asks for the phone's number pad. A full keyboard can
+          // also type a fraction or a unit here: "1 1/2", "2 lb".
+          ref={amountRef}
+          type="text"
+          inputMode="decimal"
+          autoComplete="off"
+          enterKeyHint="done"
+          value={text}
+          onChange={(event) => changeText(event.target.value)}
+          onFocus={(event) => event.target.select()}
+          aria-invalid={problem ? true : undefined}
+          aria-describedby={problem ? errorId : undefined}
+        />
+      </label>
 
-        <label className="amount-entry">
-          <span className="amount-entry-label">
-            {mode === "add" && existing
-              ? `Adding to ${formatQuantity(existing, ingredient.countLabel)}`
-              : "How much do you have?"}
-          </span>
-          <input
-            // A text box that asks for the phone's number pad. A full keyboard can
-            // also type a fraction or a unit here: "1 1/2", "2 lb".
-            ref={amountRef}
-            type="text"
-            inputMode="decimal"
-            autoComplete="off"
-            enterKeyHint="done"
-            value={text}
-            onChange={(event) => changeText(event.target.value)}
-            onFocus={(event) => event.target.select()}
-            aria-invalid={problem ? true : undefined}
-            aria-describedby={problem ? errorId : undefined}
-          />
-        </label>
+      <div className="chips" role="radiogroup" aria-label="Unit">
+        {choices.map((choice) => (
+          <button
+            key={choice}
+            type="button"
+            role="radio"
+            aria-checked={choice === unit}
+            className="chip"
+            onClick={() => chooseUnit(choice)}
+          >
+            {unitChoiceLabel(choice, ingredient)}
+          </button>
+        ))}
+      </div>
 
-        <div className="chips" role="radiogroup" aria-label="Unit">
-          {choices.map((choice) => (
-            <button
-              key={choice}
-              type="button"
-              role="radio"
-              aria-checked={choice === unit}
-              className="chip"
-              onClick={() => chooseUnit(choice)}
-            >
-              {unitChoiceLabel(choice, ingredient)}
-            </button>
-          ))}
+      {problem && (
+        <p id={errorId} className="field-error" role="alert">
+          {problem}
+        </p>
+      )}
+
+      <button className="button button-wide" type="submit" disabled={busy}>
+        {mode === "add" ? "Add to pantry" : "Save amount"}
+      </button>
+
+      {existing && (
+        <div className="panel-extras">
+          <button
+            type="button"
+            className="link-button"
+            disabled={busy || existing.amount === 0}
+            onClick={() => {
+              setMode("set");
+              setUnit(existing.unit);
+              setText(formatAmount(existing.amount / 2));
+              setProblem(null);
+            }}
+          >
+            About half left
+          </button>
+          <button
+            type="button"
+            className="link-button link-button-danger"
+            disabled={busy}
+            onClick={removeFromPantry}
+          >
+            Remove from pantry
+          </button>
         </div>
-
-        {problem && (
-          <p id={errorId} className="field-error" role="alert">
-            {problem}
-          </p>
-        )}
-
-        <button className="button button-wide" type="submit" disabled={busy}>
-          {mode === "add" ? "Add to pantry" : "Save amount"}
-        </button>
-
-        {existing && (
-          <div className="panel-extras">
-            <button
-              type="button"
-              className="link-button"
-              disabled={busy || existing.amount === 0}
-              onClick={() => {
-                setMode("set");
-                setUnit(existing.unit);
-                setText(formatAmount(existing.amount / 2));
-                setProblem(null);
-              }}
-            >
-              About half left
-            </button>
-            <button
-              type="button"
-              className="link-button link-button-danger"
-              disabled={busy}
-              onClick={removeFromPantry}
-            >
-              Remove from pantry
-            </button>
-          </div>
-        )}
-      </form>
-    </dialog>
+      )}
+    </Panel>
   );
 }

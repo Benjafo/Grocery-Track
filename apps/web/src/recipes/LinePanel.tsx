@@ -1,6 +1,7 @@
 import { unitText, type Ingredient, type RecipeLine, type Unit } from "@grocery-track/shared";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { errorMessage } from "../api/client";
+import { Panel } from "../components/Panel";
 import { useIngredientSearch } from "../pantry/usePantry";
 import {
   amountForEditing,
@@ -26,10 +27,8 @@ interface LinePanelProps {
  * the top, clear of the phone keyboard.
  */
 export function LinePanel({ line, onDone, onRemove, onClose }: LinePanelProps) {
-  const dialogRef = useRef<HTMLDialogElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const amountRef = useRef<HTMLInputElement>(null);
-  const titleId = useId();
   const searchId = useId();
   const errorId = useId();
 
@@ -63,8 +62,6 @@ export function LinePanel({ line, onDone, onRemove, onClose }: LinePanelProps) {
   const choices = lineUnitChoices(ingredient, startQuantity?.unit ?? null);
 
   useEffect(() => {
-    const dialog = dialogRef.current;
-    if (dialog && !dialog.open) dialog.showModal();
     (line?.ingredient ? amountRef : searchRef).current?.focus();
   }, [line]);
 
@@ -119,165 +116,148 @@ export function LinePanel({ line, onDone, onRemove, onClose }: LinePanelProps) {
   const notComparable = ingredient !== null && hasAmount && !canCompare(ingredient, unit);
 
   return (
-    <dialog
-      ref={dialogRef}
-      className="panel"
-      aria-labelledby={titleId}
+    <Panel
+      title={
+        ingredient ? ingredient.name : line ? "Which ingredient is this?" : "Add an ingredient"
+      }
       onClose={onClose}
-      onClick={(event) => {
-        if (event.target === dialogRef.current) dialogRef.current?.close();
-      }}
+      onSubmit={submit}
     >
-      <form className="panel-body" onSubmit={submit} noValidate>
-        <div className="panel-head">
-          <h2 id={titleId} className="panel-title">
-            {ingredient
-              ? ingredient.name
-              : line
-                ? "Which ingredient is this?"
-                : "Add an ingredient"}
-          </h2>
-          <button type="button" className="link-button" onClick={() => dialogRef.current?.close()}>
-            Cancel
-          </button>
-        </div>
+      {line && (!ingredient || line.rawText !== ingredient.name) && (
+        <p className="recipe-wording">{line.rawText}</p>
+      )}
 
-        {line && (!ingredient || line.rawText !== ingredient.name) && (
-          <p className="recipe-wording">{line.rawText}</p>
-        )}
-
-        {choosing ? (
-          <div className="picker">
-            <label className="visually-hidden" htmlFor={searchId}>
-              Find the ingredient
-            </label>
-            <input
-              id={searchId}
-              ref={searchRef}
-              type="search"
-              placeholder="Find the ingredient"
-              autoComplete="off"
-              autoCapitalize="none"
-              autoCorrect="off"
-              spellCheck={false}
-              enterKeyHint="search"
-              value={searchText}
-              onChange={(event) => setSearchText(event.target.value)}
-            />
-            {search.isError ? (
-              <p className="field-error" role="alert">
-                {errorMessage(search.error)}
-              </p>
-            ) : searchText.trim() === "" ? null : !search.data ? (
-              <p className="muted small">Searching…</p>
-            ) : results.length === 0 ? (
-              <p className="muted small">
-                No ingredient matches. Try a plainer name: “cheddar” instead of a brand.
-              </p>
-            ) : (
-              <ul className="shelf picker-results">
-                {results.map((result) => (
-                  <li key={result.id} className="shelf-row">
-                    <button type="button" className="shelf-name" onClick={() => pick(result)}>
-                      <span className="shelf-name-text">
-                        {result.name}
-                        {result.matchedAlias && (
-                          <span className="shelf-alias">also called {result.matchedAlias}</span>
-                        )}
-                      </span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-            {ingredient && (
-              <button type="button" className="link-button" onClick={() => setChoosing(false)}>
-                Keep {ingredient.name}
-              </button>
-            )}
-          </div>
-        ) : (
-          <button
-            type="button"
-            className="link-button picker-change"
-            onClick={() => {
-              setChoosing(true);
-              setSearchText("");
-            }}
-          >
-            Choose a different ingredient
-          </button>
-        )}
-
-        <label className="amount-entry">
-          <span className="amount-entry-label">
-            How much the recipe uses. Leave empty for “to taste”.
-          </span>
+      {choosing ? (
+        <div className="picker">
+          <label className="visually-hidden" htmlFor={searchId}>
+            Find the ingredient
+          </label>
           <input
-            ref={amountRef}
-            type="text"
-            inputMode="decimal"
+            id={searchId}
+            ref={searchRef}
+            type="search"
+            placeholder="Find the ingredient"
             autoComplete="off"
-            enterKeyHint="done"
-            value={amountText}
-            onChange={(event) => changeAmount(event.target.value)}
-            onFocus={(event) => event.target.select()}
-            aria-invalid={problem ? true : undefined}
-            aria-describedby={problem ? errorId : undefined}
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
+            enterKeyHint="search"
+            value={searchText}
+            onChange={(event) => setSearchText(event.target.value)}
           />
-        </label>
-
-        <div className="chips" role="radiogroup" aria-label="Unit">
-          {choices.map((choice) => (
-            <button
-              key={choice}
-              type="button"
-              role="radio"
-              aria-checked={choice === unit}
-              className="chip"
-              onClick={() => chooseUnit(choice)}
-            >
-              {lineUnitLabel(choice, ingredient)}
+          {search.isError ? (
+            <p className="field-error" role="alert">
+              {errorMessage(search.error)}
+            </p>
+          ) : searchText.trim() === "" ? null : !search.data ? (
+            <p className="muted small">Searching…</p>
+          ) : results.length === 0 ? (
+            <p className="muted small">
+              No ingredient matches. Try a plainer name: “cheddar” instead of a brand.
+            </p>
+          ) : (
+            <ul className="shelf picker-results">
+              {results.map((result) => (
+                <li key={result.id} className="shelf-row">
+                  <button type="button" className="shelf-name" onClick={() => pick(result)}>
+                    <span className="shelf-name-text">
+                      {result.name}
+                      {result.matchedAlias && (
+                        <span className="shelf-alias">also called {result.matchedAlias}</span>
+                      )}
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          {ingredient && (
+            <button type="button" className="link-button" onClick={() => setChoosing(false)}>
+              Keep {ingredient.name}
             </button>
-          ))}
+          )}
         </div>
-
-        {notComparable && (
-          <p className="field-hint">
-            The app cannot compare {unitText(unit, 2, ingredient.countLabel) || "a count"} of{" "}
-            {ingredient.name} with your pantry, so the shopping list will ask you to check this one
-            yourself.
-          </p>
-        )}
-
-        <label className="check">
-          <input
-            type="checkbox"
-            checked={optional}
-            onChange={(event) => setOptional(event.target.checked)}
-          />
-          Optional in this recipe
-        </label>
-
-        {problem && (
-          <p id={errorId} className="field-error" role="alert">
-            {problem}
-          </p>
-        )}
-
-        <button className="button button-wide" type="submit">
-          Done
+      ) : (
+        <button
+          type="button"
+          className="link-button picker-change"
+          onClick={() => {
+            setChoosing(true);
+            setSearchText("");
+          }}
+        >
+          Choose a different ingredient
         </button>
+      )}
 
-        {line && (
-          <div className="panel-extras">
-            <span className="muted small">Not something to buy?</span>
-            <button type="button" className="link-button link-button-danger" onClick={onRemove}>
-              Remove this line
-            </button>
-          </div>
-        )}
-      </form>
-    </dialog>
+      <label className="amount-entry">
+        <span className="amount-entry-label">
+          How much the recipe uses. Leave empty for “to taste”.
+        </span>
+        <input
+          ref={amountRef}
+          type="text"
+          inputMode="decimal"
+          autoComplete="off"
+          enterKeyHint="done"
+          value={amountText}
+          onChange={(event) => changeAmount(event.target.value)}
+          onFocus={(event) => event.target.select()}
+          aria-invalid={problem ? true : undefined}
+          aria-describedby={problem ? errorId : undefined}
+        />
+      </label>
+
+      <div className="chips" role="radiogroup" aria-label="Unit">
+        {choices.map((choice) => (
+          <button
+            key={choice}
+            type="button"
+            role="radio"
+            aria-checked={choice === unit}
+            className="chip"
+            onClick={() => chooseUnit(choice)}
+          >
+            {lineUnitLabel(choice, ingredient)}
+          </button>
+        ))}
+      </div>
+
+      {notComparable && (
+        <p className="field-hint">
+          The app cannot compare {unitText(unit, 2, ingredient.countLabel) || "a count"} of{" "}
+          {ingredient.name} with your pantry, so the shopping list will ask you to check this one
+          yourself.
+        </p>
+      )}
+
+      <label className="check">
+        <input
+          type="checkbox"
+          checked={optional}
+          onChange={(event) => setOptional(event.target.checked)}
+        />
+        Optional in this recipe
+      </label>
+
+      {problem && (
+        <p id={errorId} className="field-error" role="alert">
+          {problem}
+        </p>
+      )}
+
+      <button className="button button-wide" type="submit">
+        Done
+      </button>
+
+      {line && (
+        <div className="panel-extras">
+          <span className="muted small">Not something to buy?</span>
+          <button type="button" className="link-button link-button-danger" onClick={onRemove}>
+            Remove this line
+          </button>
+        </div>
+      )}
+    </Panel>
   );
 }

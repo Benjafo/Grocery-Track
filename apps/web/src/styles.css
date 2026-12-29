@@ -13,7 +13,8 @@
  *   no shadows.
  * - Touch targets are at least 44px.
  * - Something that still needs the person (a recipe line with no ingredient) gets
- *   a .flag: an outlined label in the warning colour. Never yellow.
+ *   a .flag: an outlined label in the warning colour. Never yellow. Its opposite,
+ *   something already there with nothing to do, is a .mark-ok in green (M5).
  */
 :root {
   --paper: #f2f4f1;
@@ -882,6 +883,103 @@ a.shelf-name {
   height: 1.375rem;
   margin: 0;
   accent-color: var(--ink);
+}
+
+/* ---------- Shopping periods and the needs report ---------- */
+
+/* A link that sits beside link-style buttons, in a panel's last row. */
+a.link-button {
+  display: inline-flex;
+  align-items: center;
+}
+
+/* First and last day, side by side. */
+.field-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.75rem;
+}
+
+.field-pair input {
+  min-width: 0;
+}
+
+/* The pair's hint is a paragraph of its own, not inside a .field: give it room. */
+.field-pair + .field-hint {
+  margin-block: 0.5rem 1rem;
+}
+
+.plan-hint {
+  max-width: 26rem;
+  color: var(--ink-soft);
+}
+
+.panel-note {
+  margin: 0;
+}
+
+/* A long list inside a panel scrolls within it, so Done stays in reach. */
+.picker-scroll {
+  max-height: 45dvh;
+  overflow-y: auto;
+}
+
+.shelf-name:disabled {
+  color: inherit;
+  cursor: default;
+}
+
+/* Already there, nothing to do: the opposite of a .flag. */
+.mark-ok {
+  flex: none;
+  padding: 0.35rem 0.6rem;
+  border-radius: 3px;
+  box-shadow: inset 0 0 0 1.5px var(--ok);
+  color: var(--ok);
+  font-family: var(--font-display);
+  font-size: 1.0625rem;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+/* A shelf label that holds a word where there is no number: "Some". */
+.tag-word {
+  font-size: 1.25rem;
+  font-weight: 700;
+  padding-block: 0.45rem;
+}
+
+/* The report's headline: how many to buy, to check, covered. */
+.report-summary {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.375rem;
+  font-weight: 700;
+}
+
+.report-summary + p {
+  margin: 0.125rem 0 1rem;
+}
+
+.section-note {
+  margin: 0 0 0.625rem;
+  color: var(--ink-soft);
+  font-size: 0.9375rem;
+}
+
+/* A report row says more than a pantry row: give its lines room. */
+.shelf-row[data-status] .shelf-name {
+  align-items: flex-start;
+  padding-block: 0.625rem;
+}
+
+.shelf-row[data-status] .shelf-alias {
+  margin-top: 0.125rem;
+}
+
+.shelf-alias-strong {
+  color: var(--ink);
 }
 
 /* ---------- Household and development pages ---------- */
