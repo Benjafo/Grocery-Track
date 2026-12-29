@@ -26,7 +26,7 @@ export function testDatabaseUrl(): string {
  */
 export async function resetDb(db: Db): Promise<void> {
   await db.execute(
-    sql`truncate table llm_usage, recipe_sources, period_extras, period_recipes, periods, recipe_ingredients, recipes, pantry_items, household_invites, email_tokens, sessions, users, households restart identity cascade`,
+    sql`truncate table llm_usage, cart_items, product_overrides, products, recipe_sources, period_extras, period_recipes, periods, recipe_ingredients, recipes, pantry_items, household_invites, email_tokens, sessions, users, households restart identity cascade`,
   );
   await db.execute(sql`delete from ingredients where not reviewed`);
 }

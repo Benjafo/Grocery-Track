@@ -1,5 +1,5 @@
 import cookie from "@fastify/cookie";
-import { normalizeGtin, type HealthResponse } from "@grocery-track/shared";
+import type { HealthResponse } from "@grocery-track/shared";
 import Fastify from "fastify";
 import { registerSessionResolver, type AccountsOptions } from "./auth/context";
 import { registerAuthRoutes } from "./auth/routes";
@@ -10,8 +10,9 @@ import { registerHouseholdRoutes } from "./household/routes";
 import { registerOriginCheck } from "./http/originCheck";
 import { registerPantryRoutes } from "./pantry/routes";
 import { registerPeriodRoutes } from "./periods/routes";
-import { ProductLookupError, type ProductLookup } from "./products/lookup";
+import { registerProductRoutes, type ProductOptions } from "./products/routes";
 import { registerRecipeRoutes, type RecipeOptions } from "./recipes/routes";
+import { registerShoppingRoutes } from "./shopping/routes";
 
 export interface AppDeps {
   /** Resolves true when the database answers a trivial query. May reject. */
@@ -23,8 +24,11 @@ export interface AppDeps {
    * are never read by the LLM (as when no API key is configured).
    */
   recipes?: RecipeOptions;
-  /** Barcode lookup. When omitted, the product route is not registered. */
-  lookupProduct?: ProductLookup;
+  /**
+   * Barcode lookup settings. When omitted, barcodes are answered only from what
+   * the database already holds: no outside product database, no LLM.
+   */
+  products?: ProductOptions;
   logger?: boolean;
   /** Registers development-only routes under /api/dev. Must be false in production. */
   devRoutes?: boolean;
@@ -58,27 +62,11 @@ export function buildApp(deps: AppDeps) {
       now: deps.accounts.now,
       ...(deps.recipes ?? { lineReader: null }),
     });
-  }
-
-  const lookupProduct = deps.lookupProduct;
-  if (lookupProduct) {
-    // Not yet behind a session or rate limit: limits arrive in M8, and M6 puts this
-    // behind sign-in. Both must be in place before the app is reachable from the internet.
-    app.get<{ Params: { gtin: string } }>("/api/products/:gtin", async (request, reply) => {
-      const gtin = normalizeGtin(request.params.gtin);
-      if (gtin === null) {
-        return reply.code(400).send({ error: "Not a valid product number." });
-      }
-      try {
-        return await lookupProduct(gtin);
-      } catch (error) {
-        if (error instanceof ProductLookupError) {
-          request.log.warn({ err: error, gtin }, "product lookup failed");
-          return reply.code(502).send({ error: "The product database could not be reached." });
-        }
-        throw error;
-      }
+    const products = registerProductRoutes(app, deps.accounts.db, {
+      now: deps.accounts.now,
+      ...(deps.products ?? { sources: null, mapper: null }),
     });
+    registerShoppingRoutes(app, deps.accounts.db, { now: deps.accounts.now, products });
   }
 
   if (deps.devRoutes) {

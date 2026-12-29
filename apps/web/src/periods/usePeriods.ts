@@ -10,8 +10,11 @@ import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tansta
 import { api } from "../api/client";
 
 export const PERIODS_KEY = ["periods"] as const;
-const periodKey = (id: string) => ["periods", id] as const;
+export const periodKey = (id: string) => ["periods", id] as const;
 const needsKey = (id: string) => ["periods", id, "needs"] as const;
+
+/** How often a shopping screen asks again, so two people shopping stay in step. */
+export const LIVE_REFETCH_MS = 5000;
 
 /** The household's shopping periods, latest first. */
 export function usePeriods() {
@@ -29,15 +32,17 @@ export function usePeriod(id: string) {
 }
 
 /**
- * The needs report. It depends on the pantry and the recipes as well as the plan,
- * so it is fetched afresh every time the report is opened.
+ * The needs report. It depends on the pantry, the recipes and the cart as well as
+ * the plan, so it is fetched afresh every time it is opened. With `live`, it is
+ * also fetched every few seconds while the screen is in front.
  */
-export function usePeriodNeeds(id: string) {
+export function usePeriodNeeds(id: string, options: { live?: boolean } = {}) {
   return useQuery({
     queryKey: needsKey(id),
     queryFn: () => api.get(`/api/periods/${id}/needs`, periodNeedsResponseSchema),
     staleTime: 0,
     refetchOnMount: "always",
+    refetchInterval: options.live ? LIVE_REFETCH_MS : false,
   });
 }
 

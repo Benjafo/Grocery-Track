@@ -62,11 +62,19 @@ export function layoutReport(report: NeedsReport): ReportLayout {
   };
 }
 
-/** "6 to buy, 2 to check, 4 covered". Free-text extras are things to buy too. */
+/** Free-text extras not yet ticked off on a shopping trip. */
+export function otherItemsToBuy(report: NeedsReport): number {
+  return report.otherItems.filter((item) => !item.inCart).length;
+}
+
+/**
+ * "6 to buy, 2 to check, 4 covered". Free-text extras are things to buy too,
+ * until they are ticked off in the shop.
+ */
 export function reportSummary(report: NeedsReport): string {
   const layout = layoutReport(report);
   const buying =
-    layout.toBuy.reduce((total, aisle) => total + aisle.rows.length, 0) + report.otherItems.length;
+    layout.toBuy.reduce((total, aisle) => total + aisle.rows.length, 0) + otherItemsToBuy(report);
   const checking = layout.check.length + report.unmatched.length;
   return [
     `${buying} to buy`,

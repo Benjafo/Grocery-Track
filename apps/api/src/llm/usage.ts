@@ -12,12 +12,15 @@ export type LlmKind = "recipe_parse" | "product_map";
 export interface LlmLimits {
   /** Recipe readings one person may trigger in any 24 hours. */
   recipeReadsPerUserPerDay: number;
+  /** Barcodes one person may have matched to an ingredient in any 24 hours. */
+  productMapsPerUserPerDay: number;
   /** Total spend allowed per calendar month (UTC), in millionths of a US dollar. */
   monthlyBudgetMicroUsd: number;
 }
 
 export const DEFAULT_LLM_LIMITS: LlmLimits = {
   recipeReadsPerUserPerDay: 20,
+  productMapsPerUserPerDay: 100,
   monthlyBudgetMicroUsd: 10_000_000,
 };
 
@@ -50,24 +53,47 @@ export function costMicroUsd(usage: ReaderUsage): number {
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+export type Allowance = "ok" | "daily_limit" | "monthly_budget";
+
 /** Whether this person may trigger another recipe reading now, and if not, why. */
-export async function recipeReadAllowance(
+export function recipeReadAllowance(
   db: Db,
   userId: string,
   limits: LlmLimits,
   now: Date,
-): Promise<"ok" | "daily_limit" | "monthly_budget"> {
+): Promise<Allowance> {
+  return allowance(db, userId, "recipe_parse", limits.recipeReadsPerUserPerDay, limits, now);
+}
+
+/** Whether this person may have another barcode matched to an ingredient now. */
+export function productMapAllowance(
+  db: Db,
+  userId: string,
+  limits: LlmLimits,
+  now: Date,
+): Promise<Allowance> {
+  return allowance(db, userId, "product_map", limits.productMapsPerUserPerDay, limits, now);
+}
+
+async function allowance(
+  db: Db,
+  userId: string,
+  kind: LlmKind,
+  perDay: number,
+  limits: LlmLimits,
+  now: Date,
+): Promise<Allowance> {
   const [day] = await db
     .select({ calls: sql<number>`count(*)::int` })
     .from(llmUsage)
     .where(
       and(
         eq(llmUsage.userId, userId),
-        eq(llmUsage.kind, "recipe_parse"),
+        eq(llmUsage.kind, kind),
         gte(llmUsage.createdAt, new Date(now.getTime() - DAY_MS)),
       ),
     );
-  if ((day?.calls ?? 0) >= limits.recipeReadsPerUserPerDay) return "daily_limit";
+  if ((day?.calls ?? 0) >= perDay) return "daily_limit";
 
   const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
   const [month] = await db

@@ -255,7 +255,9 @@ describe("M5 acceptance: three recipes against a known pantry, worked by hand", 
     expect(result.optionalSkipped).toEqual([
       { recipeId: "Spinach rice", title: "Spinach rice", rawText: "2 tbsp parmesan cheese" },
     ]);
-    expect(result.otherItems).toEqual([{ extraId: "extra:paper towels", label: "paper towels" }]);
+    expect(result.otherItems).toEqual([
+      { extraId: "extra:paper towels", label: "paper towels", inCart: false },
+    ]);
     // 19 lines and 2 extras went in: 18 parts, 1 unmatched, 1 optional, 1 other.
     expect(result.rows.flatMap((row) => row.parts)).toHaveLength(18);
   });
@@ -698,7 +700,9 @@ describe("lines and extras that are not a catalogue ingredient", () => {
     const result = report({
       extras: [extra(null, null, null, "paper towels"), extra("milk", 1, "gallon")],
     });
-    expect(result.otherItems).toEqual([{ extraId: "extra:paper towels", label: "paper towels" }]);
+    expect(result.otherItems).toEqual([
+      { extraId: "extra:paper towels", label: "paper towels", inCart: false },
+    ]);
     expect(result.rows.map((row) => [row.ingredient.name, ...figures(row)])).toEqual([
       ["milk", "missing", "1 gallon", "0 gallon", "1 gallon"],
     ]);
@@ -803,5 +807,155 @@ describe("the unit a row is shown in", () => {
       expect(new Set([row.required!.unit, row.onHand!.unit, row.toBuy!.unit]).size).toBe(1);
       expect(row.toBuy!.amount).toBeCloseTo(row.required!.amount - row.onHand!.amount, 10);
     }
+  });
+});
+
+describe("the cart", () => {
+  const inCart = (ingredientId: string, amount: number, unit: Unit) => ({
+    ingredientId,
+    amount,
+    unit,
+  });
+  /** [in cart, remaining, outstanding], compactly. */
+  const trip = (row: NeedRow) => {
+    const text = (quantity: NeedRow["inCart"]) =>
+      quantity === null ? null : `${quantity.amount} ${quantity.unit}`;
+    return [text(row.inCart), text(row.remaining), row.outstanding];
+  };
+  const pancakes = recipe("Pancakes", [
+    line("all-purpose flour", 2, "cup"),
+    line("egg", 6, "each"),
+    line("milk", 3, "cup"),
+  ]);
+
+  it("is empty unless given: everything to buy is still outstanding", () => {
+    const row = rowFor({ recipes: [pancakes], pantry: [has("egg", 2, "each")] }, "egg");
+    expect(figures(row)).toEqual(["partly_covered", "6 each", "2 each", "4 each"]);
+    expect(trip(row)).toEqual(["0 each", "4 each", true]);
+  });
+
+  it("takes what is in the cart off what is left to buy, without changing to buy", () => {
+    const input = {
+      recipes: [pancakes],
+      pantry: [has("egg", 2, "each")],
+      cart: [inCart("egg", 3, "each")],
+    };
+    const row = rowFor(input, "egg");
+    expect(figures(row)).toEqual(["partly_covered", "6 each", "2 each", "4 each"]);
+    expect(trip(row)).toEqual(["3 each", "1 each", true]);
+  });
+
+  it("adds up several cart rows for one ingredient", () => {
+    const row = rowFor(
+      { recipes: [pancakes], cart: [inCart("egg", 2, "each"), inCart("egg", 4, "each")] },
+      "egg",
+    );
+    expect(trip(row)).toEqual(["6 each", "0 each", false]);
+  });
+
+  it("stops at nothing left when the cart holds more than is needed", () => {
+    const row = rowFor({ recipes: [pancakes], cart: [inCart("egg", 12, "each")] }, "egg");
+    expect(trip(row)).toEqual(["12 each", "0 each", false]);
+    expect(row.status).toBe("missing");
+  });
+
+  it("converts a cart amount to the row's unit", () => {
+    // 3 cups of milk needed; a quart is 4 cups.
+    const milk = rowFor({ recipes: [pancakes], cart: [inCart("milk", 1, "quart")] }, "milk");
+    expect(trip(milk)).toEqual(["4 cup", "0 cup", false]);
+    // 2 cups of flour is 250.78 g; a 200 g bag leaves 50.78 g, shown in cups.
+    const flour = rowFor(
+      { recipes: [pancakes], cart: [inCart("all-purpose flour", 200, "g")] },
+      "all-purpose flour",
+    );
+    expect(trip(flour)).toEqual(["1.595 cup", "0.405 cup", true]);
+  });
+
+  it("leaves a covered row alone, and shows what was bought anyway", () => {
+    const row = rowFor(
+      {
+        recipes: [pancakes],
+        pantry: [has("egg", 12, "each")],
+        cart: [inCart("egg", 6, "each")],
+      },
+      "egg",
+    );
+    expect(row.status).toBe("covered");
+    expect(trip(row)).toEqual(["6 each", "0 each", false]);
+  });
+
+  it("counts any amount in the cart as enough when no amount was stated", () => {
+    const toTaste = recipe("Soup", [line("olive oil")]);
+    const before = rowFor({ recipes: [toTaste] }, "olive oil");
+    expect([before.status, before.toBuy, before.remaining, before.outstanding]).toEqual([
+      "missing",
+      null,
+      null,
+      true,
+    ]);
+    const after = rowFor(
+      { recipes: [toTaste], cart: [inCart("olive oil", 500, "ml")] },
+      "olive oil",
+    );
+    expect(after.status).toBe("missing");
+    expect(after.outstanding).toBe(false);
+    // With no recipe or pantry unit to go by, it is shown as it was bought.
+    expect(after.inCart).toEqual({ amount: 500, unit: "ml" });
+  });
+
+  it("keeps a check manually row outstanding, whatever is in the cart", () => {
+    const row = rowFor(
+      {
+        recipes: [recipe("Salad", [line("spinach", 2, "cup")])],
+        cart: [inCart("spinach", 300, "g")],
+      },
+      "spinach",
+    );
+    expect(row.status).toBe("check_manually");
+    expect(row.inCart).toEqual({ amount: 300, unit: "g" });
+    expect([row.remaining, row.outstanding]).toEqual([null, true]);
+  });
+
+  it("makes the row check manually when a cart amount cannot be converted", () => {
+    // Nothing accepts such an amount today; a corrected catalogue fact could leave one.
+    const row = rowFor(
+      {
+        recipes: [recipe("Salad", [line("spinach", 200, "g")])],
+        cart: [inCart("spinach", 2, "cup")],
+      },
+      "spinach",
+    );
+    expect(row.status).toBe("check_manually");
+    expect([row.inCart, row.toBuy, row.remaining, row.outstanding]).toEqual([
+      null,
+      null,
+      null,
+      true,
+    ]);
+  });
+
+  it("never counts an assumed staple as outstanding", () => {
+    const row = rowFor({ recipes: [recipe("Soup", [line("salt", 1, "tsp")])] }, "salt");
+    expect([row.status, row.outstanding]).toEqual(["assumed_on_hand", false]);
+  });
+
+  it("ignores something in the cart that nothing planned asks for", () => {
+    const result = report({ recipes: [pancakes], cart: [inCart("basil", 1, "each")] });
+    expect(result.rows.map((row) => row.ingredient.name)).toEqual([
+      "all-purpose flour",
+      "egg",
+      "milk",
+    ]);
+  });
+
+  it("marks the free-text extras that have been ticked off", () => {
+    const result = report({
+      extras: [extra(null, null, null, "paper towels"), extra(null, null, null, "foil")],
+      cartExtraIds: ["extra:foil"],
+    });
+    expect(result.otherItems.map((item) => [item.label, item.inCart])).toEqual([
+      ["paper towels", false],
+      ["foil", true],
+    ]);
   });
 });

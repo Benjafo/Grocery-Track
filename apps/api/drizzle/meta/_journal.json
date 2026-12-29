@@ -43,6 +43,13 @@
       "when": 1798575482148,
       "tag": "0005_periods",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798578293332,
+      "tag": "0006_shopping",
+      "breakpoints": true
     }
   ]
 }

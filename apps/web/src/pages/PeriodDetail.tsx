@@ -22,6 +22,7 @@ import {
 } from "../periods/periodView";
 import { RecipePickerPanel } from "../periods/RecipePickerPanel";
 import { ServingsPanel } from "../periods/ServingsPanel";
+import { SHOP_BUTTON } from "../shopping/shoppingView";
 import { useDeletePeriod, usePeriod, useStepServings } from "../periods/usePeriods";
 
 /** One shopping period: the recipes planned for it and the extras wanted. */
@@ -105,6 +106,12 @@ function PeriodPlan({ period }: { period: Period }) {
           See what to buy
         </Link>
       )}
+      <Link
+        className="button button-secondary button-wide shelf-action"
+        to={`/periods/${period.id}/shop`}
+      >
+        {SHOP_BUTTON[period.status]}
+      </Link>
 
       <p className="confirmation" role="status">
         {confirmation}
@@ -266,11 +273,15 @@ function RecipeRow({
           {recipe.title}
           <span className="shelf-alias">{said}</span>
         </span>
-        {recipe.unmatchedCount > 0 && (
-          <span className="flag">{recipe.unmatchedCount} to fill in</span>
+        {recipe.cookedAt !== null ? (
+          <span className="mark-ok">Cooked</span>
+        ) : (
+          recipe.unmatchedCount > 0 && (
+            <span className="flag">{recipe.unmatchedCount} to fill in</span>
+          )
         )}
       </button>
-      {recipe.recipeServings !== null && (
+      {recipe.recipeServings !== null && recipe.cookedAt === null && (
         <div className="stepper">
           <button
             type="button"

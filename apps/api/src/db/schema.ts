@@ -292,7 +292,7 @@ export const periodRecipes = pgTable(
       .references(() => households.id, { onDelete: "cascade" }),
     /** How many to cook for. Null: the recipe as written. */
     servings: numeric("servings", { precision: 8, scale: 2, mode: "number" }),
-    /** Null until cooked (M6). A cooked recipe is left out of the needs report. */
+    /** Null until marked cooked. A cooked recipe is left out of the needs report. */
     cookedAt: timestamp("cooked_at", { withTimezone: true }),
     createdAt: createdAt(),
   },
@@ -336,6 +336,121 @@ export const periodExtras = pgTable(
       "period_extras_ingredient_or_label",
       sql`(${table.ingredientId} is null) <> (${table.label} is null)`,
     ),
+  ],
+);
+
+export const productSource = pgEnum("product_source", ["open_food_facts", "usda"]);
+
+/**
+ * Global cache of products looked up by barcode. Not household-owned: one row
+ * serves everyone, so a popular product is fetched and mapped once. No request
+ * handler writes a household's own answer here; that goes in `product_overrides`.
+ */
+export const products = pgTable(
+  "products",
+  {
+    /** 14-digit GTIN, as `normalizeGtin` gives it. */
+    gtin: text("gtin").primaryKey(),
+    name: text("name"),
+    brand: text("brand"),
+    /** Package size as the source prints it: "38 oz". */
+    quantityText: text("quantity_text"),
+    /** The ingredient the product mapper chose. Null: not mapped, or no match. */
+    ingredientId: uuid("ingredient_id").references(() => ingredients.id, { onDelete: "set null" }),
+    /** Package size the mapper gave, when the printed text could not be read plainly. */
+    packageAmount: numeric("package_amount", { precision: 12, scale: 3, mode: "number" }),
+    packageUnit: text("package_unit"),
+    /** MAPPER_VERSION of the mapping above. Null until a mapping has succeeded. */
+    mapperVersion: integer("mapper_version"),
+    source: productSource("source").notNull(),
+    /** The fields kept from the source's answer. */
+    raw: jsonb("raw"),
+    fetchedAt: timestamp("fetched_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    check("products_gtin_14_digits", sql`${table.gtin} ~ '^[0-9]{14}$'`),
+    check("products_package_amount_positive", sql`${table.packageAmount} > 0`),
+    check(
+      "products_package_amount_with_unit",
+      sql`(${table.packageAmount} is null) = (${table.packageUnit} is null)`,
+    ),
+  ],
+);
+
+/**
+ * Household-owned. A household's own answer for a barcode: which ingredient it is
+ * and how much one package holds. Wins over `products`, and its existence is what
+ * lets a later scan go straight to the cart.
+ */
+export const productOverrides = pgTable(
+  "product_overrides",
+  {
+    householdId: uuid("household_id")
+      .notNull()
+      .references(() => households.id, { onDelete: "cascade" }),
+    gtin: text("gtin").notNull(),
+    ingredientId: uuid("ingredient_id")
+      .notNull()
+      .references(() => ingredients.id),
+    /** Always in a unit that can be compared for the ingredient (decision 21). */
+    packageAmount: numeric("package_amount", { precision: 12, scale: 3, mode: "number" }).notNull(),
+    packageUnit: text("package_unit").notNull(),
+    confirmedAt: timestamp("confirmed_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.householdId, table.gtin] }),
+    check("product_overrides_gtin_14_digits", sql`${table.gtin} ~ '^[0-9]{14}$'`),
+    check("product_overrides_package_amount_positive", sql`${table.packageAmount} > 0`),
+  ],
+);
+
+/**
+ * Household-owned. What has been put in the cart on a shopping trip. Rows are only
+ * added, marked removed, or marked stocked, never edited: two people shopping at
+ * once cannot overwrite each other.
+ */
+export const cartItems = pgTable(
+  "cart_items",
+  {
+    /** Chosen by the client, so a request sent twice adds one row. */
+    id: uuid("id").primaryKey(),
+    periodId: uuid("period_id")
+      .notNull()
+      .references(() => periods.id, { onDelete: "cascade" }),
+    /** Repeated from the period so every query on this table can be household-scoped. */
+    householdId: uuid("household_id")
+      .notNull()
+      .references(() => households.id, { onDelete: "cascade" }),
+    /** Null only for a free-text extra, which is named by `extraId` instead. */
+    ingredientId: uuid("ingredient_id").references(() => ingredients.id),
+    extraId: uuid("extra_id").references(() => periodExtras.id, { onDelete: "cascade" }),
+    /** The barcode scanned. Null when typed in. */
+    gtin: text("gtin"),
+    packages: integer("packages").notNull().default(1),
+    /** The row's total: packages × package size, or as typed. Null for a free-text extra. */
+    amount: numeric("amount", { precision: 12, scale: 3, mode: "number" }),
+    unit: text("unit"),
+    addedBy: uuid("added_by").references(() => users.id, { onDelete: "set null" }),
+    /** Set when it was taken back out of the cart. */
+    removedAt: timestamp("removed_at", { withTimezone: true }),
+    /** Set when the trip was finished and the row was moved to the pantry. */
+    stockedAt: timestamp("stocked_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    index("cart_items_period_idx").on(table.periodId, table.createdAt),
+    index("cart_items_household_idx").on(table.householdId),
+    check(
+      "cart_items_ingredient_or_extra",
+      sql`(${table.ingredientId} is null) <> (${table.extraId} is null)`,
+    ),
+    check(
+      "cart_items_amount_with_ingredient",
+      sql`(${table.ingredientId} is null) = (${table.amount} is null)`,
+    ),
+    check("cart_items_amount_with_unit", sql`(${table.amount} is null) = (${table.unit} is null)`),
+    check("cart_items_amount_positive", sql`${table.amount} > 0`),
+    check("cart_items_packages_positive", sql`${table.packages} >= 1`),
   ],
 );
 

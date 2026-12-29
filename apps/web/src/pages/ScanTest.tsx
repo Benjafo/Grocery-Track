@@ -1,4 +1,4 @@
-import { productInfoSchema, productLabel } from "@grocery-track/shared";
+import { productLabel, productLookupSchema } from "@grocery-track/shared";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import {
@@ -42,7 +42,7 @@ type ProductName =
 const NAME_PLACEHOLDER: Record<Exclude<ProductName["state"], "found">, string> = {
   loading: "Looking up product…",
   unknown: "Not in the product database",
-  error: "Could not reach the product database",
+  error: "Could not look the product up (sign in first)",
 };
 
 const EMPTY_TALLY: Tally = { reads: {}, accepted: {} };
@@ -94,8 +94,8 @@ export function ScanTest() {
         return response.json();
       })
       .then((body) => {
-        const info = productInfoSchema.parse(body);
-        const label = info.found ? productLabel(info) : null;
+        const info = productLookupSchema.parse(body);
+        const label = info.product ? productLabel(info.product) : null;
         setNames((previous) => ({
           ...previous,
           [gtin]: label === null ? { state: "unknown" } : { state: "found", label },

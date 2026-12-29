@@ -149,18 +149,18 @@ What exists: `needs` (49 tests); period routes with the report endpoint (37 test
 
 Notes for later milestones:
 
-- **The cart is not in `needs` yet (M6).** Steps 4 and 5 of the calculation in `DATA_MODEL.md` (in cart, remaining) were left for the milestone that creates `cart_items`. Add a `cart` list to `NeedsInput` and `inCart` and `remaining` to each row; a cart amount that cannot be converted makes the row "check manually" like any other.
-- **Period status never changes yet (M6).** Every period is `planning`. The API does not accept a status from the client; starting to shop and finishing the trip should set it.
-- **Cooked recipes (M6).** `period_recipes.cooked_at` exists and `needs` already leaves a cooked recipe out, but nothing sets it. See the M3 note on sharing the pantry adjustment.
+- **Done in M6: the cart is in `needs`.** As written at the time: Steps 4 and 5 of the calculation in `DATA_MODEL.md` (in cart, remaining) were left for the milestone that creates `cart_items`. Add a `cart` list to `NeedsInput` and `inCart` and `remaining` to each row; a cart amount that cannot be converted makes the row "check manually" like any other.
+- **Done in M6: period status changes.** As written at the time: Every period is `planning`. The API does not accept a status from the client; starting to shop and finishing the trip should set it.
+- **Done in M6: cooked recipes.** As written at the time: `period_recipes.cooked_at` exists and `needs` already leaves a cooked recipe out, but nothing sets it. See the M3 note on sharing the pantry adjustment.
 - **Amounts still read as decimals.** The report shows "0.5 onions" and "0.377 sticks". The M4 note on fractions stands, and a count to buy could reasonably round up to a whole one; neither was done, so that what is shown is exactly what was calculated.
 - **No "close enough" threshold.** Needing 0.94 lb with 0.93 lb on hand is "partly covered, buy 0.01 lb". Decide with real use whether a small shortfall should count as covered.
 - **Optional lines are always left out.** `needs` takes `includeOptional`, but no screen sets it.
 - **Not tried on a real phone.** The owner should plan one real week on their phone. The date boxes are the browser's own, so their look differs between iOS and Android.
-- **The remaining list (M6)** should reuse `layoutReport` in `apps/web/src/periods/reportView.ts`, which already groups what is to buy by store section in walking order.
+- **Done in M6: the remaining list** reuses `layoutReport`. As written at the time: it should reuse `layoutReport` in `apps/web/src/periods/reportView.ts`, which already groups what is to buy by store section in walking order.
 
 ## [ ] M6 — Shopping mode
 
-- Product lookup chain: override, global table, Open Food Facts, optional USDA. **Started early, during M0:** `GET /api/products/:gtin` already answers from Open Food Facts with an in-memory cache (`apps/api/src/products/lookup.ts`). Still to do here: replace the cache with the `products` table, add the override and USDA steps, and put the route behind a session and rate limit.
+- Product lookup chain: override, global table, Open Food Facts, optional USDA
 - Claude product-to-ingredient mapping, cached globally
 - First-scan confirmation, then one-scan add
 - Manual add by ingredient search for produce and unbarcoded items
@@ -170,6 +170,30 @@ Notes for later milestones:
 - Carried over from M5: add the cart to `needs` (in cart, remaining), and move a period from planning to shopping to done
 
 **Accept when:** a real shopping trip of 20 or more items is completed with the app, including at least one unknown barcode, one produce item and one variable-weight item.
+
+**Built (2026-12-29); the box stays unticked until the owner has done that trip.** Everything in the list above exists and is tested, but the acceptance is a real trip in a real shop with a phone, which only the owner can do. Two things have also never happened: **the product mapper has never called the real model** (no API key is configured; it is tested with stand-ins, like the recipe reader in M4), and **USDA has never been asked** (no `USDA_API_KEY`; its reader is tested against the response shape in its documentation).
+
+What was checked instead: a walk through the screens in headless Chrome at phone size (390 × 844) with a fake camera feed showing a barcode, against a stand-in product database, so nothing left the machine. In order: start shopping from the plan; add produce by tapping its row; scan a known barcode for the first time (the panel suggests the ingredient by name match and the package size read from the label), confirm it, scan it again (straight into the cart, no panel, product database not asked a second time); undo; tick, untick and tick a free-text extra; add to a check-manually row and see it stay "Check" with no verdict; add without scanning by search; have an amount in an incomparable unit refused; see a second shopper's add arrive within five seconds with no reload; scan a barcode nothing knows, name it, scan it again; scan a store-printed label, enter its weight, and be asked again on the next scan; remove a row; finish the trip and read the pantry (eggs 1 + 12 = 13, the rest as bought); mark Pancakes cooked and read the pantry again (flour 5 lb less 2 cups is 4.447 lb, eggs 11, milk 0.906 gallons). 91 checks, all passing.
+
+What exists: the cart in `needs` (61 tests there); `totalsByIngredient`, `recipeUse` and `pantryAfterChange` in `packages/shared/src/stock.ts`; `parsePackageSize`; product routes and the lookup chain (26 route tests, 14 for the two outside sources, the mapper's answer checking); cart, finish and cooked routes (37 tests, including a 401 for each and another household getting nothing); the shopping screen with its view logic (20 tests). 916 tests in all (API 446, web 114, shared 356). Migration `0006_shopping.sql` only adds tables and was applied to the dev database on 2026-12-29.
+
+For the owner's trip:
+
+- Open the app on the phone at `https://<this computer's LAN IP>:5173`, plan a period, and press **Start shopping** on it. The phone must stay on the same network as this computer, which a shop will not allow: either tether the computer to the phone, or wait for hosting (M8). A dry run at home with 20 packages from the cupboard exercises everything except the walking.
+- With no API key, a barcode Open Food Facts knows is suggested an ingredient only when its name closely matches a catalogue name; otherwise the panel asks. That is one search per product, once per household.
+- Set `USDA_API_KEY` (free, from api.data.gov) to try the second source. `docker compose up -d` after changing `.env`.
+
+Notes for later milestones:
+
+- **Offline (M7).** A cart add is already idempotent: the row id comes from the phone and a repeat is answered with the cart as it stands. The outbox can replay adds as they are. A scan of an unconfirmed barcode needs the network once (to look it up and to save the confirmation); the list of confirmed barcodes is what M7 should cache when shopping mode opens. The web app keeps confirmed lookups in memory for the session only.
+- **Polling, not push.** Both the list and the cart refetch every five seconds while the screen is open and the tab is visible. Two shoppers adding the same thing in the same five seconds both succeed, and both rows show; nothing warns them.
+- **Lookups are rate-limited in memory** (300 an hour per person), like imports. The not-found memory for outside sources (ten minutes) is in memory too. Both reset when the API restarts and are per-process; revisit with hosting (M8).
+- **A cooked recipe cannot be un-cooked, and a finished trip cannot be un-finished.** Both say so before they act. Fixing a mistake means editing the pantry by hand.
+- **Cooking does not know about substitutions or leftovers.** It takes exactly what the recipe states, scaled. A line that could not be taken out is listed with the reason so the person can adjust by hand.
+- **A period goes back to `shopping` if something is added after the trip was finished,** and to `done` when finished again. There is no way to set status by hand, and nothing yet hides or archives a done period.
+- **Open Food Facts quantity text is free text.** `parsePackageSize` reads the common forms ("38 oz", "6 x 330 ml", "1 lb 4 oz") and returns nothing for the rest, so the person types the size. Real packages will show which forms are missing.
+- **Product names are shown as the outside database gives them,** including odd capitalisation and languages. Nothing cleans them.
+- **The M5 notes on decimals and "close enough" still stand,** and matter more in the shop: 0.44 lb of flour left to get is satisfied by any bag.
 
 ## [ ] M7 — Offline tolerance and PWA
 

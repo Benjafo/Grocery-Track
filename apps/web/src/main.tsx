@@ -12,6 +12,7 @@ import { Login } from "./pages/Login";
 import { Pantry } from "./pages/Pantry";
 import { PeriodDetail } from "./pages/PeriodDetail";
 import { PeriodNeeds } from "./pages/PeriodNeeds";
+import { PeriodShop } from "./pages/PeriodShop";
 import { PeriodNew } from "./pages/PeriodNew";
 import { Periods } from "./pages/Periods";
 import { RecipeDetail } from "./pages/RecipeDetail";
@@ -114,6 +115,14 @@ createRoot(root).render(
             element={
               <RequireAuth>
                 <PeriodNeeds />
+              </RequireAuth>
+            }
+          />
+          <Route
+            path="/periods/:id/shop"
+            element={
+              <RequireAuth>
+                <PeriodShop />
               </RequireAuth>
             }
           />

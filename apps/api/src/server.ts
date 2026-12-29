@@ -3,7 +3,8 @@ import { loadConfig } from "./config";
 import { createDb } from "./db/client";
 import { createDevOutbox } from "./email/sender";
 import { createClaudeLineReader } from "./llm/lineReader";
-import { createProductLookup } from "./products/lookup";
+import { createClaudeProductMapper } from "./llm/productMapper";
+import { createProductSources } from "./products/sources";
 
 const config = loadConfig();
 const production = config.NODE_ENV === "production";
@@ -20,6 +21,12 @@ const { pool, db } = createDb(config.DATABASE_URL);
 const outbox = createDevOutbox((email) => {
   console.log(`\n--- email to ${email.to}: ${email.subject} ---\n${email.text}\n---\n`);
 });
+
+const llmLimits = {
+  recipeReadsPerUserPerDay: config.LLM_RECIPE_READS_PER_USER_PER_DAY,
+  productMapsPerUserPerDay: config.LLM_PRODUCT_MAPS_PER_USER_PER_DAY,
+  monthlyBudgetMicroUsd: Math.round(config.LLM_MONTHLY_BUDGET_USD * 1_000_000),
+};
 
 const app = buildApp({
   logger: true,
@@ -40,19 +47,26 @@ const app = buildApp({
     lineReader: config.ANTHROPIC_API_KEY
       ? createClaudeLineReader({ apiKey: config.ANTHROPIC_API_KEY, model: config.LLM_MODEL })
       : null,
-    llmLimits: {
-      recipeReadsPerUserPerDay: config.LLM_RECIPE_READS_PER_USER_PER_DAY,
-      monthlyBudgetMicroUsd: Math.round(config.LLM_MONTHLY_BUDGET_USD * 1_000_000),
-    },
+    llmLimits,
   },
-  lookupProduct: createProductLookup({ userAgent: config.PRODUCT_LOOKUP_USER_AGENT }),
+  products: {
+    sources: createProductSources({
+      userAgent: config.PRODUCT_LOOKUP_USER_AGENT,
+      usdaApiKey: config.USDA_API_KEY,
+    }),
+    mapper: config.ANTHROPIC_API_KEY
+      ? createClaudeProductMapper({ apiKey: config.ANTHROPIC_API_KEY, model: config.LLM_MODEL })
+      : null,
+    llmLimits,
+  },
 });
 
 if (!config.ANTHROPIC_API_KEY) {
   app.log.warn(
     "ANTHROPIC_API_KEY is not set. Recipes can still be imported, but their ingredient " +
-      "lines will not be read automatically: each line is filled in by hand. Set the key " +
-      "in .env and restart to turn automatic reading on.",
+      "lines will not be read automatically, and a scanned product is not matched to an " +
+      "ingredient: people fill those in by hand. Set the key in .env and restart to turn " +
+      "both on.",
   );
 }
 

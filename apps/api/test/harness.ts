@@ -6,6 +6,7 @@ import { SESSION_COOKIE, type AuthLimits } from "../src/auth/context";
 import { createDb } from "../src/db/client";
 import { createDevOutbox } from "../src/email/sender";
 import { GuardedFetchError } from "../src/net/guardedFetch";
+import type { ProductOptions } from "../src/products/routes";
 import type { RecipeOptions } from "../src/recipes/routes";
 import { resetDb, testDatabaseUrl } from "./testDb";
 
@@ -34,6 +35,11 @@ export async function createHarness(
     limits?: Partial<AuthLimits>;
     /** Recipe import: a fake page fetcher and line reader. Tests never use the network. */
     recipes?: Partial<RecipeOptions>;
+    /**
+     * Barcode lookup: stand-ins for the product databases and the product mapper.
+     * By default there is neither, so only barcodes a test has stored are known.
+     */
+    products?: Partial<ProductOptions>;
   } = {},
 ) {
   const { pool, db } = createDb(testDatabaseUrl());
@@ -60,6 +66,12 @@ export async function createHarness(
       },
       importsPerUser: [1000, 60_000],
       ...options.recipes,
+    },
+    products: {
+      sources: null,
+      mapper: null,
+      lookupsPerUser: [1000, 60_000],
+      ...options.products,
     },
   });
 

@@ -77,12 +77,15 @@ Pasted text joins at step 5 and is never cached. A recipe typed by hand goes str
 
 ## Product lookup pipeline (barcode scan)
 
-1. Normalise the scanned code to a 14-digit GTIN and validate the check digit.
-2. If it is a store-internal variable-weight code (UPC-A starting with 2), skip lookup and open manual entry.
-3. Household override → global `products` table → Open Food Facts → USDA FoodData Central (optional, free key).
-4. On a first-time hit, Claude maps the product name to a canonical ingredient (given a shortlist of trigram candidates) and normalises the package size. The result is cached globally.
-5. On a miss everywhere, the user names the ingredient and package size; this is saved as a household override.
-6. The first scan of any barcode in a household shows a one-tap confirmation of ingredient and package size. Later scans go straight to the cart.
+`GET /api/products/:gtin` answers `{ outcome, product, ingredient, package, confirmed }`; the chain is `createProductService` in `apps/api/src/products/service.ts`.
+
+1. The web app passes camera reads through the scan filter and normalises the code to a 14-digit GTIN; the API validates the check digit again.
+2. A store-printed code (variable weight or price) is answered `store_code` with no lookup. The person chooses the ingredient and types the amount on the label; nothing is remembered (decision 46).
+3. **Household override.** If the household has confirmed this barcode, that is the answer (`confirmed: true`) and nothing outside is asked (decision 45).
+4. **Shared `products` table**, else the outside sources in order: Open Food Facts, then USDA FoodData Central when `USDA_API_KEY` is set. A hit is stored in `products`. A miss everywhere is remembered in memory for ten minutes. A source that cannot be reached answers `unavailable`, which the app treats like an unknown barcode.
+5. **Mapping to an ingredient**, once per product: Claude is given the product's name, brand and printed size with the reviewed catalogue's names, and answers one of those names (or none) and a package size. The answer is stored on the `products` row with `MAPPER_VERSION`. Without a key, for an unconfirmed account or past a limit, a strict name match against the catalogue is tried instead (decisions 47 and 48).
+6. **Package size**: read from the printed text by rule where possible (`parsePackageSize` in `packages/shared`), else the mapper's, and only if it can be compared for the suggested ingredient (decision 49).
+7. **Confirmation.** Whatever was found is a suggestion. The first scan of a barcode in a household opens a panel showing the ingredient and package size to check or fill in; confirming saves the override and adds to the cart. Later scans add one package straight away. The cart refuses a scan with no override (decision 44).
 
 ## LLM use
 
@@ -91,7 +94,8 @@ Pasted text joins at step 5 and is never cached. A recipe typed by hand goes str
 - **SDK:** `@anthropic-ai/sdk` on the server. Load the `claude-api` skill before writing this code.
 - **Failure handling:** a refusal, schema failure or error falls back to showing the raw lines for manual entry. The import never fails outright because the model did.
 - **No key:** `ANTHROPIC_API_KEY` is optional (decision 26). Without it the server logs a warning at start and no reader is built, so no code path can call the LLM.
-- **The call:** `client.messages.parse` with a zod output format, `effort: "low"`, thinking left at the model's default, a 45 second timeout and one retry. Haiku 5.5 has no server-side fallback model, so a refusal is simply a failed reading.
+- **The call:** `client.messages.parse` with a zod output format, `effort: "low"`, thinking left at the model's default, and one retry. The timeout is 45 seconds for a recipe and 15 for a product, which is looked up while someone stands in an aisle. Haiku 5.5 has no server-side fallback model, so a refusal is simply a failed reading.
+- **A failed product mapping** leaves the product unmapped: the person chooses the ingredient, and the next first scan of that barcode by anyone tries again.
 
 ### Cost model
 
@@ -100,18 +104,18 @@ Prices as of 2026-12-10: Haiku 5.5 is $0.10 per million input tokens and $0.50 p
 | Call | Tokens (in / out) | Cost |
 |---|---|---|
 | Parse one recipe (15–20 lines) | ~3,000 / ~1,500 (estimate, not yet measured) | about $0.001 |
-| Map one new barcode | ~500 / ~300 | about $0.0002 |
-| One household, one month (30 recipes, 20 new barcodes), no cache hits | | about $0.04–$0.07 |
+| Map one new barcode | ~2,500 / ~300 (estimate, not yet measured) | about $0.0004 |
+| One household, one month (30 recipes, 20 new barcodes), no cache hits | | about $0.04–$0.08 |
 
 Global caching by URL and by barcode means popular recipes and products are paid for once across all users.
 
-The input figure for a recipe includes the catalogue's reviewed names (decision 33), which is most of it. These are estimates: no real call has been made yet. `llm_usage` records the actual tokens of every call once a key is in use.
+The input figure for both calls includes the catalogue's reviewed names (decisions 33 and 47), which is most of it. These are estimates: no real call has been made yet. `llm_usage` records the actual tokens of every call once a key is in use.
 
 ### Cost controls (all required before public sign-up opens)
 
-- Per-user daily caps: 20 recipe imports (built, `LLM_RECIPE_READS_PER_USER_PER_DAY`), 100 new-barcode resolutions (M6).
+- Per-user daily caps: 20 recipe imports (built, `LLM_RECIPE_READS_PER_USER_PER_DAY`), 100 new-barcode mappings (built, `LLM_PRODUCT_MAPS_PER_USER_PER_DAY`).
 - Global monthly budget read from `llm_usage` (built, `LLM_MONTHLY_BUDGET_USD`, default 10); when it is reached, LLM features switch to manual entry until the next month.
-- 30 import attempts per person per hour, counted in memory, whether or not the LLM is used: this bounds outbound page fetches.
+- 30 import attempts and 300 product lookups per person per hour, counted in memory, whether or not the LLM is used: this bounds outbound requests.
 - A spend limit on the Console workspace, and auto-reload left off, so prepaid credits are the ceiling.
 - Input size limits: at most 60 ingredient lines and 200 characters per line sent to the model.
 
@@ -133,8 +137,8 @@ The input figure for a recipe includes the catalogue's reviewed names (decision 
 | Pantry | `GET /pantry`, `PUT /pantry/:ingredientId` (set the amount), `POST /pantry/:ingredientId/adjust` (add or take away, in any comparable unit), `DELETE /pantry/:ingredientId` |
 | Recipes | `POST /recipes/import`, `POST /recipes`, `GET /recipes`, `GET/PUT/DELETE /recipes/:id` |
 | Periods | `POST /periods`, `GET /periods`, `GET/PUT/DELETE /periods/:id`, `PUT/DELETE /periods/:id/recipes/:recipeId` (PUT plans the recipe or changes its servings, so a repeated tap is harmless), `POST /periods/:id/extras`, `PUT/DELETE /periods/:id/extras/:extraId` |
-| Report | `GET /periods/:id/needs` |
-| Shopping | `GET /products/:gtin`, `PUT /products/:gtin/override`, `POST /periods/:id/cart`, `GET /periods/:id/cart`, `DELETE /periods/:id/cart/:itemId`, `POST /periods/:id/finish` |
+| Report | `GET /periods/:id/needs` (includes what is in the cart and what remains) |
+| Shopping | `GET /products/:gtin`, `PUT /products/:gtin/override` (confirm a barcode), `GET /periods/:id/cart`, `POST /periods/:id/cart` (a scan, an ingredient with an amount, or a tick on a free-text extra; the row id comes from the client), `DELETE /periods/:id/cart/:itemId`, `POST /periods/:id/finish` |
 | Cooking | `POST /periods/:id/recipes/:recipeId/cooked` |
 
 All routes are under `/api`. All except auth require a session.
@@ -153,7 +157,7 @@ All routes are under `/api`. All except auth require a session.
 | Service | Use | Cost | Notes |
 |---|---|---|---|
 | Open Food Facts | Barcode → product | Free | Send an identifying User-Agent, respect rate limits, show attribution. Data is under ODbL; confirm what its share-alike terms mean for the cached `products` table before public launch. |
-| USDA FoodData Central | Barcode → product (US fallback) | Free with API key | Public-domain data. Optional. |
+| USDA FoodData Central | Barcode → product (US fallback) | Free with API key | Public-domain data. Optional: asked only when `USDA_API_KEY` is set, with the key in a header (decision 56). |
 | Claude API | Parsing and mapping | Prepaid credits | See cost model. |
 | Transactional email provider | Verification and password-reset emails | Free tier | Any provider with an HTTP API; the owner supplies the API key at deploy time. Needs a sending domain with SPF and DKIM records. |
 

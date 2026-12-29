@@ -1,7 +1,5 @@
 import {
   BASE_UNIT,
-  conversionFactsOf,
-  convertToUnit,
   pantryAdjustRequestSchema,
   pantrySetRequestSchema,
   roundAmount,
@@ -20,6 +18,7 @@ import type { Db } from "../db/client";
 import { ingredients, pantryItems } from "../db/schema";
 import { ownedBy } from "../household/scope";
 import { parseOrReply } from "../http/validate";
+import { changePantry } from "./change";
 
 const ingredientParams = z.object({ ingredientId: z.uuid() });
 
@@ -117,52 +116,14 @@ export function registerPantryRoutes(app: FastifyInstance, db: Db): void {
       if (magnitude === null) return reply;
       const delta = Math.sign(body.amount) * magnitude;
 
-      const thisRow = and(
-        ownedBy(pantryItems, auth.householdId),
-        eq(pantryItems.ingredientId, ingredient.id),
+      // A new row is started only when adding: there is nothing to take from otherwise.
+      const changed = await db.transaction((tx) =>
+        changePantry(tx, auth.householdId, ingredient, delta, {
+          newUnit: body.unit,
+          create: delta > 0,
+        }),
       );
-
-      const updated = await db.transaction(async (tx) => {
-        if (delta > 0) {
-          // Make sure there is a row to lock, without disturbing one that exists.
-          await tx
-            .insert(pantryItems)
-            .values({
-              householdId: auth.householdId,
-              ingredientId: ingredient.id,
-              amount: 0,
-              unit: body.unit,
-              baseAmount: 0,
-            })
-            .onConflictDoNothing();
-        }
-        // Locked, so two people adjusting at once both count.
-        const [current] = await tx.select().from(pantryItems).where(thisRow).for("update");
-        if (!current) return null;
-
-        const baseAmount = roundAmount(Math.max(0, current.baseAmount + delta));
-        const baseUnit = BASE_UNIT[ingredient.defaultDimension];
-        const keptUnit = unitSchema.safeParse(current.unit);
-        const inKeptUnit = keptUnit.success
-          ? convertToUnit(
-              { amount: baseAmount, unit: baseUnit },
-              keptUnit.data,
-              conversionFactsOf(ingredient),
-            )
-          : null;
-        // If the row's unit can no longer be converted (the ingredient's facts
-        // changed), show the amount in the base unit instead of a stale number.
-        const shown = inKeptUnit?.ok
-          ? { amount: roundAmount(inKeptUnit.amount), unit: inKeptUnit.unit }
-          : { amount: baseAmount, unit: baseUnit };
-
-        const [row] = await tx
-          .update(pantryItems)
-          .set({ ...shown, baseAmount, updatedAt: new Date() })
-          .where(thisRow)
-          .returning();
-        return row!;
-      });
+      const updated = changed?.row;
 
       if (!updated) {
         return reply.code(404).send({ error: `${ingredient.name} is not in your pantry.` });

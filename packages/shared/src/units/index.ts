@@ -3,4 +3,5 @@
 export * from "./convert";
 export * from "./definitions";
 export * from "./format";
+export * from "./packageSize";
 export * from "./parse";

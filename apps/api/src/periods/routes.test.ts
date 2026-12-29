@@ -727,7 +727,7 @@ describe("the needs report", () => {
     const period = await createPeriod(ana);
     const soup = await saveRecipe(ana, "Soup", 4, [["egg", 2, "each"]]);
     await plan(ana, period.id, soup.id);
-    // Marking a recipe cooked arrives with M6; the report already honours it.
+    // Set directly here; the cooked route has its own tests in shopping/routes.test.ts.
     await h.db
       .update(periodRecipes)
       .set({ cookedAt: new Date() })

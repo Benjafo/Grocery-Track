@@ -3,6 +3,7 @@ import { errorMessage } from "../api/client";
 import { AppShell } from "../components/AppShell";
 import { dayRangeText, plannedText } from "../periods/periodView";
 import { usePeriods } from "../periods/usePeriods";
+import { STATUS_WORDS } from "../shopping/shoppingView";
 
 /** The household's shopping periods: one per round of shopping. */
 export function Periods() {
@@ -51,6 +52,11 @@ export function Periods() {
                     {plannedText(period.recipeCount, period.extraCount)}
                   </span>
                 </span>
+                {period.status !== "planning" && (
+                  <span className={period.status === "done" ? "mark-ok" : "flag flag-now"}>
+                    {STATUS_WORDS[period.status]}
+                  </span>
+                )}
               </Link>
             </li>
           ))}

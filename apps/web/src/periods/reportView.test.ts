@@ -8,6 +8,7 @@ import {
 import { describe, expect, it } from "vitest";
 import {
   layoutReport,
+  otherItemsToBuy,
   partText,
   planText,
   reportIsEmpty,
@@ -175,6 +176,18 @@ describe("laying out the report", () => {
     expect(
       reportSummary(needs({ ...EXAMPLE, recipes: [], extras: EXAMPLE.extras.slice(0, 1) })),
     ).toBe("0 to buy, 1 covered");
+  });
+
+  it("stops counting a free-text extra once it is ticked off in the shop", () => {
+    const ticked = needs({
+      ...EXAMPLE,
+      cartExtraIds: EXAMPLE.extras
+        .filter((extra) => extra.ingredientId === null)
+        .map((e) => e.extraId),
+    });
+    expect(reportSummary(ticked)).toBe("5 to buy, 2 to check, 2 covered");
+    expect(otherItemsToBuy(ticked)).toBe(0);
+    expect(otherItemsToBuy(report)).toBe(1);
   });
 
   it("knows an empty report", () => {

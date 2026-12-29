@@ -1,4 +1,4 @@
-import type { NeedRow, NeedsReport } from "@grocery-track/shared";
+import type { NeedRow, NeedsReport, PeriodStatus } from "@grocery-track/shared";
 import type { ReactNode } from "react";
 import { Link, useParams } from "react-router";
 import { ApiError, errorMessage } from "../api/client";
@@ -6,6 +6,7 @@ import { AmountTag } from "../components/AmountTag";
 import { AppShell } from "../components/AppShell";
 import {
   layoutReport,
+  otherItemsToBuy,
   partText,
   planText,
   reportIsEmpty,
@@ -15,6 +16,7 @@ import {
   sourcesText,
 } from "../periods/reportView";
 import { usePeriodNeeds } from "../periods/usePeriods";
+import { SHOP_BUTTON } from "../shopping/shoppingView";
 
 /**
  * The needs report for a period: what its recipes and extras require, what the
@@ -60,6 +62,7 @@ export function PeriodNeeds() {
           ) : (
             <Report
               periodId={id}
+              status={needs.data.period.status}
               report={needs.data.report}
               plan={planText(needs.data.period.recipeCount, needs.data.period.extraCount)}
             />
@@ -72,20 +75,25 @@ export function PeriodNeeds() {
 
 function Report({
   periodId,
+  status,
   report,
   plan,
 }: {
   periodId: string;
+  status: PeriodStatus;
   report: NeedsReport;
   plan: string;
 }) {
   const layout = layoutReport(report);
-  const nothingToBuy = layout.toBuy.length === 0 && report.otherItems.length === 0;
+  const nothingToBuy = layout.toBuy.length === 0 && otherItemsToBuy(report) === 0;
 
   return (
     <>
       <p className="report-summary">{reportSummary(report)}</p>
       <p className="muted small">{plan}, set against your pantry as it is now.</p>
+      <Link className="button button-wide" to={`/periods/${periodId}/shop`}>
+        {SHOP_BUTTON[status]}
+      </Link>
 
       {nothingToBuy && (
         <p className="status status-ok" role="status">
@@ -109,9 +117,10 @@ function Report({
         <Section title="Other items" count={report.otherItems.length}>
           <ul className="shelf">
             {report.otherItems.map((item) => (
-              <li key={item.extraId} className="shelf-row">
+              <li key={item.extraId} className="shelf-row" data-done={item.inCart || undefined}>
                 <div className="shelf-name shelf-name-static">
                   <span className="shelf-name-text">{item.label}</span>
+                  {item.inCart && <span className="mark-ok">Got it</span>}
                 </div>
               </li>
             ))}

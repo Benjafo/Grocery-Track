@@ -15,6 +15,8 @@
  * - Something that still needs the person (a recipe line with no ingredient) gets
  *   a .flag: an outlined label in the warning colour. Never yellow. Its opposite,
  *   something already there with nothing to do, is a .mark-ok in green (M5).
+ * - In the shop (M6) the yellow tag on a row is what is still to get, so it
+ *   shrinks as the cart fills. The camera is the one dark surface in the app.
  */
 :root {
   --paper: #f2f4f1;
@@ -979,6 +981,101 @@ a.link-button {
 }
 
 .shelf-alias-strong {
+  color: var(--ink);
+}
+
+/* ---------- Shopping mode ---------- */
+
+/* The camera sits in the page like a shelf, with the same corners. */
+.scan {
+  display: grid;
+  gap: 0.5rem;
+  margin-top: 1rem;
+}
+
+.scan .viewfinder {
+  aspect-ratio: 16 / 10;
+  border-radius: var(--radius);
+}
+
+.scan .viewfinder-guide {
+  inset: 22% 8%;
+  border-radius: var(--radius);
+}
+
+.scan .status {
+  margin: 0;
+}
+
+/* News of the last thing done, with Undo beside it. */
+.confirmation .link-button {
+  margin-left: 0.75rem;
+  min-height: 0;
+  vertical-align: baseline;
+}
+
+.confirmation-problem {
+  color: var(--danger);
+}
+
+/* An empty box to tick, the size of the label that replaces it. */
+.tick-box {
+  flex: none;
+  width: 1.75rem;
+  height: 1.75rem;
+  border: 2px solid var(--line-strong);
+  border-radius: var(--radius);
+}
+
+.shelf-row[data-done] .shelf-name-text {
+  color: var(--ink-soft);
+  text-decoration: line-through;
+}
+
+/* The ingredient chosen in a panel, with a way to choose another. */
+.picked {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  margin: 0;
+  padding-bottom: 0.5rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.picked-name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.picked-name::first-letter {
+  text-transform: uppercase;
+}
+
+.picked-label {
+  font-weight: 400;
+  color: var(--ink-soft);
+}
+
+.panel-ask {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.plain-list {
+  margin: 0;
+  padding-left: 1.125rem;
+  font-size: 0.9375rem;
+  color: var(--ink-soft);
+}
+
+.plain-list li + li {
+  margin-top: 0.25rem;
+}
+
+/* A period being shopped right now: a flag, but nothing is wrong. */
+.flag-now {
+  box-shadow: inset 0 0 0 1.5px var(--ink);
   color: var(--ink);
 }
 

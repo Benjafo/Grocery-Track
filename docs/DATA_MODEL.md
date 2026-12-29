@@ -55,17 +55,21 @@ Trigram index on `alias` and on `ingredients.name`. Both columns are constrained
 **Search** (`GET /api/ingredients?q=`) ranks an exact name or alias first, then names starting with the query, then names where a later word starts with it, then anything with trigram similarity of 0.3 or more. Each ingredient is returned once, with `matchedAlias` set when it was found by another name.
 
 ### `products`
+What an outside product database said about a barcode, and what the product mapper made of it. Shared by every household; written only by the lookup chain, never on a user's say-so.
+
 | Column | Type | Notes |
 |---|---|---|
-| gtin | char(14), primary key | Normalised, zero-padded |
-| name | text | |
-| brand | text, null | |
-| package_amount | numeric, null | |
-| package_unit | text, null | |
-| ingredient_id | uuid, null | Null until mapped |
-| source | enum | off, usda, llm |
-| raw | jsonb | Original lookup response |
+| gtin | text, primary key | 14 digits, as `normalizeGtin` gives it (a check constraint enforces the form) |
+| name, brand | text, null | As the source gives them |
+| quantity_text | text, null | The package size as printed: "38 oz" |
+| ingredient_id | uuid, null | The mapper's choice. Null: not mapped yet, or mapped to nothing |
+| package_amount, package_unit | null allowed | The mapper's package size, kept for when `quantity_text` cannot be read by rule |
+| mapper_version | int, null | `MAPPER_VERSION` of the mapping. Null until the mapper has answered; an older number means it is asked again |
+| source | enum | open_food_facts, usda |
+| raw | jsonb | The fields kept from the source's answer |
 | fetched_at | timestamptz | |
+
+A store-printed code is never stored here (decision 46). A barcode no source knows gets no row; a household's own answer for it lives in `product_overrides`.
 
 ### `recipe_sources`
 Global cache of recipe pages that have been fetched, and of how their lines were read. Never holds a recipe's method, and never holds pasted text.
@@ -118,6 +122,8 @@ A pantry amount is only accepted in a unit that can be converted to the ingredie
 
 Adding to a row (`POST /pantry/:ingredientId/adjust`) converts the added amount to the base unit, adds it to `base_amount`, and rewrites `amount` in the unit the row already had. The row is locked while this happens, so two people adjusting at once both count. The result stops at zero. A row at zero stays in the pantry, shown as "Out", until it is removed.
 
+Finishing a trip and marking a recipe cooked change the pantry the same way, through the same function (`changePantry`, decision 53). It trusts `base_amount` only while it still agrees with `amount` and `unit`.
+
 `base_amount` is calculated when the row is written, so it can be out of date after a catalogue correction. The needs report does not read it: it converts `amount` and `unit` afresh (decision 37).
 
 ### `product_overrides`
@@ -125,7 +131,7 @@ A household's own answer for a barcode. Wins over `products`.
 
 `household_id`, `gtin` (composite primary key), `ingredient_id`, `package_amount`, `package_unit`, `confirmed_at`.
 
-A row here also records that the household has confirmed this barcode, so later scans skip the confirmation prompt.
+A row here also records that the household has confirmed this barcode, so later scans skip the confirmation prompt. Without a row, the cart refuses a scan of that barcode (decision 44). The package size must be in a unit that can be compared for the ingredient, like a pantry amount. Saving one never changes `products` (decision 45).
 
 ### `recipes`
 `id`, `household_id`, `title`, `source_url` (null for manual), `image_url`, `servings`, `notes`, `created_at`, `updated_at`. No instructions column, on purpose (rule 7).
@@ -146,7 +152,7 @@ A row here also records that the household has confirmed this barcode, so later 
 ### `periods`
 `id`, `household_id`, `name`, `starts_on`, `ends_on` (dates, the last not before the first), `status` (planning, shopping, done), `created_at`, `updated_at`.
 
-`status` starts as planning and is not accepted from the client. Nothing changes it until M6.
+`status` starts as planning and is not accepted from the client. Putting anything in the cart sets it to shopping; finishing the trip sets it to done. Adding to the cart of a done period sets it back to shopping.
 
 ### `period_recipes`
 | Column | Type | Notes |
@@ -154,7 +160,7 @@ A row here also records that the household has confirmed this barcode, so later 
 | period_id, recipe_id | uuid | Composite primary key: a recipe is planned once per period. Deleting either deletes the row (decision 43) |
 | household_id | uuid | The same household as the period, repeated so queries go through `ownedBy` |
 | servings | numeric, null | The target, used to scale. Null means as written. Only accepted when the recipe states its own servings (decision 36) |
-| cooked_at | timestamptz, null | Null until cooked. Nothing sets it until M6 |
+| cooked_at | timestamptz, null | Null until cooked. Set once by `POST .../cooked`, never cleared (decision 52) |
 | created_at | timestamptz | Order on the plan screen |
 
 ### `period_extras`
@@ -169,18 +175,23 @@ Non-recipe items.
 | amount, unit | null allowed | Null together. Only for an ingredient, and only in a unit that can be compared for it (decision 42) |
 
 ### `cart_items`
-Append-only record of what went in the cart.
+What went in the cart on a trip. Rows are added, marked removed, or marked stocked; never changed otherwise and never deleted (decision 50).
 
 | Column | Type | Notes |
 |---|---|---|
 | id | uuid | Generated on the client; doubles as the idempotency key |
-| period_id, household_id | | |
-| ingredient_id | uuid, null | Null only for free-text extras |
-| gtin | char(14), null | Null for manual entry |
-| packages | int | Number of packages scanned, default 1 |
-| amount, unit | | Total for this row (packages × package size, or as typed) |
-| added_by | uuid | User |
-| removed_at | timestamptz, null | Soft delete for "took it back out" |
+| period_id, household_id | uuid | The household repeated so queries go through `ownedBy` |
+| ingredient_id | uuid, null | Null only for a free-text extra |
+| extra_id | uuid, null | The free-text extra this row ticks off. A check constraint requires exactly one of `ingredient_id` and `extra_id` |
+| gtin | text, null | The barcode scanned. Null when typed in |
+| packages | int | Number of packages, 1 to 99 |
+| amount, unit | null allowed | The row's total (packages × package size, or as typed), in a unit comparable for the ingredient. Null only for a free-text extra |
+| added_by | uuid, null | User. Null once that person's account is gone |
+| removed_at | timestamptz, null | Set when it was taken back out |
+| stocked_at | timestamptz, null | Set when finishing the trip moved it to the pantry |
+| created_at | timestamptz | Order in the cart, newest first |
+
+The cart a shopper sees is the rows with neither time set. At most 1,000 rows per period.
 
 ## Metering
 
@@ -194,35 +205,38 @@ One row per attempt, written after the call whether it succeeded or not (decisio
 A pure function in `packages/shared`:
 
 ```
-needs({ recipes, extras, pantry, ingredients }, options) → { rows, unmatched, otherItems, optionalSkipped }
+needs({ recipes, extras, pantry, ingredients, cart, cartExtraIds }, options) → { rows, unmatched, otherItems, optionalSkipped }
 ```
 
-It lives in `packages/shared/src/needs.ts`. `GET /periods/:id/needs` gathers the four lists for one household and calls it; the web app only lays the result out.
+It lives in `packages/shared/src/needs.ts`. `GET /periods/:id/needs` gathers the lists for one household and calls it; the web app only lays the result out.
 
 For each ingredient:
 
 1. **required** = sum over the period's uncooked recipes of each line's amount × (target servings ÷ recipe servings), plus extras, converted to the ingredient's default dimension. No target means × 1.
 2. **on hand** = the pantry's amount and unit, converted afresh (decision 37).
 3. **to buy** = max(required − on hand, 0), in the unit the row is shown in (decision 39).
-4. **in cart** = sum of non-removed cart rows. _Not built: M6._
-5. **remaining** = max(to buy − in cart, 0). _Not built: M6._
-6. **status** = covered, partly covered, missing, check manually, or assumed on hand.
+4. **in cart** = sum of the cart rows that are neither removed nor already moved to the pantry, in the row's unit.
+5. **remaining** = max(to buy − in cart, 0), from the amounts as shown.
+6. **status** = covered, partly covered, missing, check manually, or assumed on hand. The cart does not change it.
+7. **outstanding** = whether the shopper still has something to do about the row: true while remaining is above zero, and always for "check manually" (decision 54).
 
 Any failed conversion makes the row "check manually": it has no to-buy number, and each amount is kept as it was stated (`parts`), with the reason it could not be counted. The same goes for an amount that cannot be scaled (decision 36) or read.
 
 Besides the rows:
 
 - **unmatched**: recipe lines with no ingredient chosen, with the scale that would apply.
-- **otherItems**: free-text extras.
+- **otherItems**: free-text extras, each with `inCart` true once it has been ticked off on a trip (it stays ticked after the trip is finished).
 - **optionalSkipped**: optional lines, which are left out of the sums unless `includeOptional` is set.
 
-An ingredient needed in no stated amount has `required` null and `unquantified` true (decision 40). A staple with no pantry row is "assumed on hand" (decision 38).
+An ingredient needed in no stated amount has `required` null and `unquantified` true (decision 40); any of it in the cart is enough. A staple with no pantry row is "assumed on hand" (decision 38). A cart amount that cannot be converted makes the row "check manually" like any other amount. An ingredient that is in the cart but not on the plan has no row: the cart screen lists it, and finishing the trip stocks it.
 
 ## State changes
 
 | Event | Effect |
 |---|---|
-| Scan or manual add | Insert a `cart_items` row |
-| Finish trip | For each ingredient, add the cart total to `pantry_items`; set period status to done |
-| Mark recipe cooked | Subtract the scaled recipe amounts from `pantry_items`, never below zero; set `cooked_at` |
+| Confirm a barcode | Upsert the household's `product_overrides` row |
+| Scan or manual add | Insert a `cart_items` row; set the period's status to shopping. A scan needs the override; its amount is packages × the override's package size |
+| Take back out | Set `removed_at` on the row |
+| Finish trip | In one transaction: for each ingredient, add the cart total to `pantry_items` (creating the row in the cart's unit if there is none); set `stocked_at` on those rows and on ticked extras; set status to done. Rows that cannot be converted are left in the cart and reported (decision 51) |
+| Mark recipe cooked | In one transaction: subtract the scaled recipe amounts from `pantry_items`, never below zero and never creating a row; set `cooked_at`. Lines that took nothing are reported with the reason (decision 52) |
 | Edit pantry | Set: overwrite the row. Add or quick adjust: add a signed amount, in any comparable unit, to the row (see `pantry_items`) |

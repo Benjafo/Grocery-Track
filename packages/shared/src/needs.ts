@@ -94,6 +94,18 @@ export const needRowSchema = z.object({
   pantry: quantitySchema.nullable(),
   /** At least one part asks for this ingredient in no stated amount. */
   unquantified: z.boolean(),
+  /**
+   * What is in the cart on this trip, in the row's unit: zero when there is none.
+   * Null when a cart amount cannot be converted; the row is then "check manually".
+   */
+  inCart: quantitySchema.nullable(),
+  /** To buy, less what is in the cart. Null whenever `toBuy` is. */
+  remaining: quantitySchema.nullable(),
+  /**
+   * Still something to do about this ingredient on this trip: more to put in the
+   * cart, or a row the person has to judge. False once the cart covers it.
+   */
+  outstanding: z.boolean(),
   parts: z.array(needPartSchema),
 });
 export type NeedRow = z.infer<typeof needRowSchema>;
@@ -117,7 +129,12 @@ export const skippedLineSchema = z.object({
 export type SkippedLine = z.infer<typeof skippedLineSchema>;
 
 /** A free-text extra ("paper towels"): always to buy, compared with nothing. */
-export const otherItemSchema = z.object({ extraId: z.string(), label: z.string() });
+export const otherItemSchema = z.object({
+  extraId: z.string(),
+  label: z.string(),
+  /** Ticked off on this trip. */
+  inCart: z.boolean(),
+});
 export type OtherItem = z.infer<typeof otherItemSchema>;
 
 export const needsReportSchema = z.object({
@@ -169,10 +186,21 @@ export interface NeedsPantryItem {
   unit: Unit;
 }
 
+/** Something put in the cart on this trip and not yet moved to the pantry. */
+export interface NeedsCartItem {
+  ingredientId: string;
+  amount: number;
+  unit: Unit;
+}
+
 export interface NeedsInput {
   recipes: NeedsRecipe[];
   extras: NeedsExtra[];
   pantry: NeedsPantryItem[];
+  /** What is in the cart now. Left out, the cart is empty. */
+  cart?: NeedsCartItem[];
+  /** The free-text extras ticked off on this trip. */
+  cartExtraIds?: string[];
   /** Every ingredient the recipes, extras and pantry refer to. */
   ingredients: Ingredient[];
 }
@@ -211,6 +239,11 @@ interface Tally {
   countedUnits: Unit[];
   problems: number;
   unquantified: boolean;
+  /** What is in the cart, in the base unit, and the units it was added in. */
+  cartBase: number;
+  cartUnits: Unit[];
+  /** Cart amounts that could not be converted. */
+  cartProblems: number;
 }
 
 /** `units` with the most used first; ties keep the order they were first seen in. */
@@ -244,9 +277,11 @@ function toRow(tally: Tally, pantry: Quantity | null): NeedRow {
   const candidates = [
     ...(pantry && pantryConverted?.ok ? [pantry.unit] : []),
     ...byFrequency(tally.countedUnits),
+    // Only reached when no recipe or pantry row gives a unit: what was bought.
+    ...byFrequency(tally.cartUnits),
     baseUnit,
   ];
-  const reference = requiredBase ?? onHandBase ?? 0;
+  const reference = (requiredBase ?? onHandBase ?? 0) || tally.cartBase;
   let unit = candidates[0]!;
   if (reference > 0) {
     let best = -1;
@@ -276,11 +311,13 @@ function toRow(tally: Tally, pantry: Quantity | null): NeedRow {
   const assumed = ingredient.assumeOnHand && pantry === null;
   const onHand = assumed || onHandBase === null ? null : show(onHandBase);
 
+  const inCart = tally.cartProblems > 0 ? null : show(tally.cartBase);
+
   let status: NeedStatus;
   let toBuy: Quantity | null = null;
   if (assumed) {
     status = "assumed_on_hand";
-  } else if (tally.problems > 0 || onHand === null) {
+  } else if (tally.problems > 0 || onHand === null || inCart === null) {
     status = "check_manually";
   } else if (required === null) {
     // Needed in no stated amount: it is enough to have any.
@@ -294,6 +331,17 @@ function toRow(tally: Tally, pantry: Quantity | null): NeedRow {
     status = toBuy.amount === 0 ? "covered" : onHand.amount === 0 ? "missing" : "partly_covered";
   }
 
+  // Subtracted, like to buy, from the amounts the row shows.
+  const remaining =
+    toBuy && inCart
+      ? { amount: roundAmount(Math.max(toBuy.amount - inCart.amount, 0)), unit: toBuy.unit }
+      : null;
+  let outstanding: boolean;
+  if (status === "check_manually") outstanding = true;
+  else if (status === "covered" || status === "assumed_on_hand") outstanding = false;
+  // Needed in no stated amount: any in the cart will do.
+  else outstanding = remaining ? remaining.amount > 0 : (inCart?.amount ?? 0) === 0;
+
   return {
     ingredient,
     status,
@@ -302,18 +350,22 @@ function toRow(tally: Tally, pantry: Quantity | null): NeedRow {
     toBuy,
     pantry: pantry ? { amount: pantry.amount, unit: pantry.unit } : null,
     unquantified: tally.unquantified,
+    inCart,
+    remaining,
+    outstanding,
     parts: tally.parts,
   };
 }
 
 /**
  * Works out the needs report: for each ingredient the period's uncooked recipes and
- * extras ask for, how much is required, how much the pantry has, and how much is
- * left to buy.
+ * extras ask for, how much is required, how much the pantry has, how much is to
+ * buy, and how much of that is already in the cart.
  */
 export function needs(input: NeedsInput, options: NeedsOptions = {}): NeedsReport {
   const ingredients = new Map(input.ingredients.map((ingredient) => [ingredient.id, ingredient]));
   const tallies = new Map<string, Tally>();
+  const ticked = new Set(input.cartExtraIds ?? []);
   const unmatched: UnmatchedLine[] = [];
   const optionalSkipped: SkippedLine[] = [];
   const otherItems: OtherItem[] = [];
@@ -333,6 +385,9 @@ export function needs(input: NeedsInput, options: NeedsOptions = {}): NeedsRepor
         countedUnits: [],
         problems: 0,
         unquantified: false,
+        cartBase: 0,
+        cartUnits: [],
+        cartProblems: 0,
       };
       tallies.set(ingredient.id, tally);
     }
@@ -402,7 +457,11 @@ export function needs(input: NeedsInput, options: NeedsOptions = {}): NeedsRepor
     const ingredient =
       extra.ingredientId === null ? undefined : ingredients.get(extra.ingredientId);
     if (!ingredient) {
-      otherItems.push({ extraId: extra.extraId, label: extra.label ?? "" });
+      otherItems.push({
+        extraId: extra.extraId,
+        label: extra.label ?? "",
+        inCart: ticked.has(extra.extraId),
+      });
       continue;
     }
     const stated =
@@ -410,6 +469,24 @@ export function needs(input: NeedsInput, options: NeedsOptions = {}): NeedsRepor
         ? { amount: extra.amount, unit: extra.unit }
         : null;
     add(ingredient, { kind: "extra", extraId: extra.extraId }, stated, 1);
+  }
+
+  // The cart counts only against what the plan asks for. Something bought that
+  // nothing planned needs has no row here; the cart itself lists it.
+  for (const item of input.cart ?? []) {
+    const tally = tallies.get(item.ingredientId);
+    if (!tally) continue;
+    const converted = convertToDimension(
+      { amount: item.amount, unit: item.unit },
+      tally.ingredient.defaultDimension,
+      conversionFactsOf(tally.ingredient),
+    );
+    if (!converted.ok) {
+      tally.cartProblems += 1;
+      continue;
+    }
+    tally.cartBase += converted.amount;
+    tally.cartUnits.push(item.unit);
   }
 
   const pantry = new Map(

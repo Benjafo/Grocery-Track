@@ -17,7 +17,7 @@ import {
   type PeriodNeedsResponse,
   type PeriodSummary,
 } from "@grocery-track/shared";
-import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { FastifyInstance, FastifyReply } from "fastify";
 import { z } from "zod";
 import { authOf, requireSession } from "../auth/context";
@@ -25,6 +25,7 @@ import { toBaseOrReply } from "../catalogue/comparable";
 import { toIngredient } from "../catalogue/ingredient";
 import type { Db } from "../db/client";
 import {
+  cartItems,
   ingredients,
   pantryItems,
   periodExtras,
@@ -419,7 +420,7 @@ export function registerPeriodRoutes(
 
   /**
    * The needs report: what the period's recipes and extras require, set against
-   * the pantry as it is now. The arithmetic is `needs` in packages/shared; this
+   * the pantry as it is now and what is in the cart. The arithmetic is `needs` in packages/shared; this
    * only gathers what it works from.
    */
   app.get("/api/periods/:id/needs", { preHandler: requireSession }, async (request, reply) => {
@@ -465,6 +466,21 @@ export function registerPeriodRoutes(
       .from(periodExtras)
       .where(and(ownedBy(periodExtras, auth.householdId), eq(periodExtras.periodId, params.id)))
       .orderBy(asc(periodExtras.createdAt), asc(periodExtras.id));
+
+    // The cart on this trip. A row taken back out never counts. A row already
+    // moved to the pantry no longer counts as an amount (the pantry has it), but
+    // a ticked free-text extra stays ticked after the trip is finished.
+    const cartRows = await db
+      .select()
+      .from(cartItems)
+      .where(
+        and(
+          ownedBy(cartItems, auth.householdId),
+          eq(cartItems.periodId, params.id),
+          isNull(cartItems.removedAt),
+        ),
+      );
+    const inCart = cartRows.filter((row) => row.stockedAt === null);
 
     const ingredientIds = [
       ...new Set(
@@ -547,6 +563,16 @@ export function registerPeriodRoutes(
         ...stated(row),
       })),
       pantry,
+      cart: inCart.flatMap((row) => {
+        if (row.ingredientId === null) return [];
+        const { amount, unit } = stated(row);
+        // A cart row always has an amount; one that cannot be read is passed on
+        // as not-a-number, like any other, so its row says "check manually".
+        return [
+          { ingredientId: row.ingredientId, amount: amount ?? Number.NaN, unit: unit ?? "each" },
+        ];
+      }),
+      cartExtraIds: cartRows.flatMap((row) => (row.extraId ? [row.extraId] : [])),
       ingredients: catalogue,
     });
 
