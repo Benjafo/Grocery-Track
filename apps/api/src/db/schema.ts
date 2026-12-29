@@ -4,6 +4,8 @@ import {
   boolean,
   check,
   index,
+  integer,
+  jsonb,
   numeric,
   pgEnum,
   pgTable,
@@ -175,5 +177,101 @@ export const pantryItems = pgTable(
     primaryKey({ columns: [table.householdId, table.ingredientId] }),
     check("pantry_items_amount_not_negative", sql`${table.amount} >= 0`),
     check("pantry_items_base_amount_not_negative", sql`${table.baseAmount} >= 0`),
+  ],
+);
+
+/**
+ * Global cache of recipe pages already fetched, and of their lines once read. One
+ * row serves every household: a popular recipe is fetched and read once.
+ */
+export const recipeSources = pgTable("recipe_sources", {
+  /** SHA-256 of the normalised address plus the reader version. */
+  urlHash: text("url_hash").primaryKey(),
+  url: text("url").notNull(),
+  title: text("title").notNull(),
+  imageUrl: text("image_url"),
+  servings: numeric("servings", { precision: 8, scale: 2, mode: "number" }),
+  /** The ingredient lines as the page listed them: string[]. */
+  lines: jsonb("lines").$type<string[]>().notNull(),
+  /** The lines as read by the line reader. Null until a reading succeeds. */
+  parsed: jsonb("parsed"),
+  fetchedAt: timestamp("fetched_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const recipes = pgTable(
+  "recipes",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    householdId: uuid("household_id")
+      .notNull()
+      .references(() => households.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    /** Where the method is. Null for a recipe typed in or pasted. */
+    sourceUrl: text("source_url"),
+    imageUrl: text("image_url"),
+    servings: numeric("servings", { precision: 8, scale: 2, mode: "number" }),
+    notes: text("notes"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [index("recipes_household_idx").on(table.householdId)],
+);
+
+export const recipeIngredients = pgTable(
+  "recipe_ingredients",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    recipeId: uuid("recipe_id")
+      .notNull()
+      .references(() => recipes.id, { onDelete: "cascade" }),
+    /** Repeated from the recipe so every query on this table can be household-scoped. */
+    householdId: uuid("household_id")
+      .notNull()
+      .references(() => households.id, { onDelete: "cascade" }),
+    /** Order on the page, from 0. */
+    position: integer("position").notNull(),
+    /** The line as the recipe wrote it. Always kept. */
+    rawText: text("raw_text").notNull(),
+    /** Null when the line is not matched to a catalogue ingredient. */
+    ingredientId: uuid("ingredient_id").references(() => ingredients.id),
+    /** Null amount and unit: needed, but in no stated amount ("salt, to taste"). */
+    amount: numeric("amount", { precision: 12, scale: 3, mode: "number" }),
+    unit: text("unit"),
+    preparation: text("preparation"),
+    optional: boolean("optional").notNull().default(false),
+  },
+  (table) => [
+    index("recipe_ingredients_recipe_idx").on(table.recipeId, table.position),
+    index("recipe_ingredients_household_ingredient_idx").on(table.householdId, table.ingredientId),
+    check("recipe_ingredients_amount_positive", sql`${table.amount} > 0`),
+    check(
+      "recipe_ingredients_amount_with_unit",
+      sql`(${table.amount} is null) = (${table.unit} is null)`,
+    ),
+  ],
+);
+
+/**
+ * One row per call to the LLM. Read before each call to enforce the per-user daily
+ * limit and the global monthly budget, so rows outlive the user who caused them.
+ */
+export const llmUsage = pgTable(
+  "llm_usage",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
+    householdId: uuid("household_id").references(() => households.id, { onDelete: "set null" }),
+    /** "recipe_parse" or (from M6) "product_map". */
+    kind: text("kind").notNull(),
+    model: text("model").notNull(),
+    inputTokens: integer("input_tokens").notNull(),
+    outputTokens: integer("output_tokens").notNull(),
+    /** Millionths of a US dollar. */
+    costMicroUsd: integer("cost_micro_usd").notNull(),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    index("llm_usage_user_idx").on(table.userId, table.kind, table.createdAt),
+    index("llm_usage_created_idx").on(table.createdAt),
   ],
 );

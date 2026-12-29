@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { UNITS, type Unit } from "./definitions";
-import { parseAmount, parseQuantity, parseUnit } from "./parse";
+import { parseAmount, parseQuantity, parseUnit, splitLeadingQuantity } from "./parse";
 
 describe("parseAmount", () => {
   it.each<[string, number]>([
@@ -192,4 +192,37 @@ describe("parseQuantity", () => {
       expect(parseQuantity(text)).toEqual({ ok: false, reason: "unknown_unit" });
     },
   );
+});
+
+describe("splitLeadingQuantity", () => {
+  it.each([
+    ["2 cups flour", 2, "cup", "flour"],
+    ["1 1/2 cups all-purpose flour, sifted", 1.5, "cup", "all-purpose flour, sifted"],
+    ["500g ground beef", 500, "g", "ground beef"],
+    ["½ tsp salt", 0.5, "tsp", "salt"],
+    ["2 T butter", 2, "tbsp", "butter"],
+    ["3 large eggs", 3, "each", "large eggs"],
+    ["1 lb", 1, "lb", ""],
+  ] as const)("reads %j", (text, amount, unit, rest) => {
+    expect(splitLeadingQuantity(text)).toEqual({ quantity: { amount, unit }, rest });
+  });
+
+  it.each([
+    "salt to taste",
+    "2-3 cloves garlic",
+    "a pinch of salt",
+    "juice of 1 lemon",
+    "",
+    "0 eggs",
+  ])("leaves %j whole, with no quantity", (text) => {
+    expect(splitLeadingQuantity(text)).toEqual({ quantity: null, rest: text });
+  });
+
+  it("does not take the start of the ingredient name for a unit", () => {
+    // "c" alone is a cup; "carrots" is not.
+    expect(splitLeadingQuantity("2 carrots")).toEqual({
+      quantity: { amount: 2, unit: "each" },
+      rest: "carrots",
+    });
+  });
 });

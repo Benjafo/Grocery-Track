@@ -2,7 +2,7 @@
 
 A public web app for households to track pantry quantities, import the recipes they plan to cook in a shopping period, see what they have versus what they need, and scan barcodes in the store so the remaining-to-buy list updates live.
 
-**Status (2026-12-28): M0 (skeleton, scanner), M1 (accounts, households), M2 (units, ingredient catalogue) and M3 (pantry, visual style) are built.** Next is M4 in `docs/ROADMAP.md`. M0's box stays unticked until the owner rescans real packages on their phone; M3 still wants the owner to try entering a pantry on their phone.
+**Status (2026-12-29): M0 (skeleton, scanner), M1 (accounts, households), M2 (units, ingredient catalogue), M3 (pantry, visual style) and M4 (recipes) are built.** Next is M5 in `docs/ROADMAP.md`. Three boxes wait on the owner: M0 (rescan real packages on a phone), M3 (try entering a pantry on a phone), and M4, whose box stays unticked until ten real recipes have been imported with a Claude API key set. **No key is configured, so the real model has never been called**; see M4 in the roadmap before touching the reader.
 
 ## Read before working
 
@@ -88,21 +88,35 @@ After changing any `package.json`, rebuild the image: dependencies live inside i
 - Raw decoder reads are never trusted directly. Pass them through `createScanFilter` (three agreeing reads, compared as GTINs) and act only on the `accepted` outcome. Store and compare product numbers only in the 14-digit form from `normalizeGtin`.
 - `/scan-test` and the API's `/api/dev/scan-log` routes are throwaway M0 tooling. The dev routes are not registered when `NODE_ENV=production`.
 
+## Recipes and the line reader (M4)
+
+- **No API key is normal.** `ANTHROPIC_API_KEY` is optional. Without it the server warns once at start, `lineReader` is null, and nothing can call the LLM (decision 26). Never make a code path that needs the key to work.
+- **Routes** are in `apps/api/src/recipes/routes.ts`: `POST /api/recipes/import` (a web address or pasted text in, a draft out; stores nothing for the household), `GET/POST /api/recipes`, `GET/PUT/DELETE /api/recipes/:id`. Schemas are in `packages/shared/src/recipe.ts`.
+- **An import never fails because of the LLM.** When lines are not read, the draft still comes back with `readingSkipped` set to one of `READING_SKIPPED_REASONS`; the web app has a message for each in `READING_SKIPPED_MESSAGES`. Add a reason in both places.
+- **Fetching a user's address:** only `createGuardedFetch` in `apps/api/src/net/guardedFetch.ts` (rule 6). Report a blocked address the same way as an unreachable one.
+- **Reading a page:** `extractRecipe` in `apps/api/src/recipes/extract.ts` takes the title, servings, image address and ingredient lines from JSON-LD and nothing else. Fixtures in `apps/api/src/recipes/fixtures` are reduced copies of real pages with the method removed; keep new ones that way (rule 7).
+- **Calling Claude:** only `createClaudeLineReader` in `apps/api/src/llm/lineReader.ts`, and only through `readLines` in `recipes/importRecipe.ts`, which checks the key, the verified flag and `recipeReadAllowance` first and always calls `recordUsage` afterwards (rule 4). Change the prompt or the output schema and you must raise `READER_VERSION`, or cached readings from the old prompt are reused. Load the `claude-api` skill first (rule 5).
+- **The model's answer is untrusted input.** `entriesByLine` bounds every value. The model never supplies a density or unit weight (decision 27); do not add those fields to its schema.
+- **Matching a name to the catalogue:** `resolveEntry` in `apps/api/src/recipes/resolve.ts`, which uses `findIngredients` from `catalogue/search.ts`. `searchIngredients` (what the search box uses) takes the household id and hides unreviewed ingredients that household has not used (decision 28).
+- **Prices and limits** are in `apps/api/src/llm/usage.ts` and the `LLM_*` variables in `.env.example`. Add a model to `PRICES` before using it; an unknown one is costed at the dearest price.
+- **Tests never use the network or the LLM.** `createHarness({ recipes: { fetchPage, lineReader } })` takes stand-ins; `h.verify(user)` confirms an email address (the reader is skipped for unconfirmed accounts). `resetDb` deletes unreviewed ingredients; name any that a test creates `zz-test ...`.
+- **Web:** screens are `apps/web/src/pages/Recipes.tsx`, `RecipeNew.tsx` and `RecipeDetail.tsx`; the review form is `recipes/RecipeEditor.tsx` and one line is edited in `recipes/LinePanel.tsx`. Pure view logic is in `recipes/recipeView.ts`, with tests. A recipe line keeps the recipe's own unit even when it cannot be compared (decision 32); a line that still needs the person gets a `.flag`, never yellow. Put a stored amount in an edit box with `amountForEditing`, not `formatAmount` (decision 35).
+
 ## Pantry and visual style (M3)
 
 - **Pantry routes** are in `apps/api/src/pantry/routes.ts`: `GET /api/pantry`, `PUT /api/pantry/:ingredientId` (set), `POST /api/pantry/:ingredientId/adjust` (add a signed amount in any comparable unit; locks the row), `DELETE`. Schemas are in `packages/shared/src/pantry.ts`.
 - **A pantry amount must be in one of `usableUnits(ingredient)`**; anything else is a 400, never a stored row without a base amount (decision 21). `base_amount` is always in `BASE_UNIT[ingredient.defaultDimension]`.
-- **Showing an amount:** `formatQuantity`, `formatAmount`, `unitText` and `adjustStep` from `@grocery-track/shared`. Do not format numbers or pluralise units in a component.
-- **Screens for signed-in users** render inside `AppShell` (`apps/web/src/components/AppShell.tsx`), which adds the bottom tabs. Add a tab there when a milestone adds a top-level screen.
+- **Showing an amount:** `formatQuantity`, `formatAmount`, `unitText` and `adjustStep` from `@grocery-track/shared`, and the `AmountTag` component for the yellow label. Do not format numbers or pluralise units in a component.
+- **Screens for signed-in users** render inside `AppShell` (`apps/web/src/components/AppShell.tsx`), which adds the bottom tabs. Add a tab there when a milestone adds a top-level screen (Pantry, Recipes, Household so far).
 - **Visual style** is described at the top of `apps/web/src/styles.css`; read it before adding a screen. In short: an amount is a `.tag` (yellow shelf label, `--font-display`); a list is a `.shelf` of `.shelf-row`s under an `.aisle-sign` whose colour comes from `data-section`; yellow is for amounts and the current choice only; corners are `--radius`; no cards, no shadows; touch targets at least 44px. Entering an amount anywhere reuses `AmountPanel`.
 - Pure view logic for the pantry (section order, which unit to offer first, reading the amount box) is in `apps/web/src/pantry/pantryView.ts`, with tests. It decides what to show; it does no quantity maths.
 
 ## Units and the ingredient catalogue (M2)
 
 - **Amounts** are `{ amount, unit }` with `unit` one of `UNITS` from `@grocery-track/shared`. Convert only with `convertToDimension` / `convertToUnit`, passing the ingredient's facts from `conversionFactsOf(ingredient)`. Both return `{ ok: false, reason }` when a fact is missing: show "check manually", never a fallback number. Read typed amounts with `parseQuantity(text, ingredient.countLabel)`. Round with `roundAmount` before storing.
-- **The catalogue is global and read-only to users.** `ingredients` and `ingredient_aliases` have no `household_id`; no request handler writes to them on a user's say-so (household corrections are overrides, decision 7).
+- **The catalogue is global and read-only to users.** `ingredients` and `ingredient_aliases` have no `household_id`; no request handler writes to them on a user's say-so (household corrections are overrides, decision 7). The one writer besides the seed is recipe import, which may add an unreviewed ingredient from checked model output (M4).
 - **Seed data** is `apps/api/src/catalogue/seedIngredients.ts`, one ingredient per line (the file is excluded from Prettier to keep it that way). Change an ingredient there, then run `npm run db:migrate` to sync; a direct database edit to a seed ingredient is overwritten. Leave a density or unit weight out unless it is dependable (decision 19). `seedIngredients.test.ts` checks the file: unique names and aliases, lower case, plausible numbers.
-- **Finding an ingredient** by text goes through `searchIngredients` in `apps/api/src/catalogue/search.ts` (exact, prefix, then trigram similarity). Do not write another matcher.
+- **Finding an ingredient** by text goes through `findIngredients` in `apps/api/src/catalogue/search.ts` (exact, prefix, then trigram similarity), or `searchIngredients`, which wraps it for a household's search box. Do not write another matcher.
 - The API tests read the real seed catalogue from the test database. `resetDb` leaves it in place; a test that adds catalogue rows names them `zz-test ...` and removes them.
 
 ## Accounts, sessions and households (M1)

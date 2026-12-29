@@ -31,6 +31,16 @@ Decided in the planning session on 2026-12-28. Change these only if the owner as
 | 23 | **An ingredient at zero stays in the pantry, shown as "Out"**, until it is removed on purpose. | Stepping down to zero by accident should be one tap to undo, and a staple that has run out is useful to see. |
 | 24 | **Visual style: a grocery shelf.** Amounts are yellow shelf-edge labels in a condensed face (Sofia Sans Condensed, self-hosted); store sections carry a fixed aisle colour; everything else is plain navy on cool paper with hairlines, no cards or shadows. | M3 was to set the style for the rest of the app. The amount is what every screen is about, so it gets the one loud treatment. Self-hosting the font keeps decision 3 (no outside services) and works on a poor connection in a store. |
 | 25 | **The amount panel opens from the top of the screen**, not as a bottom sheet. | On a phone the keyboard covers the bottom half; a panel at the top keeps the amount, the unit buttons and the Add button all visible while typing. |
+| 26 | **The app runs without a Claude API key.** The server logs one warning at start and never calls the LLM; recipes still import, with each line shown as written and filled in by hand. (Owner, at the start of M4.) | Development, tests and a first deployment should not depend on a paid key, and "no key" is the same path as "over the cap", so it is exercised constantly. |
+| 27 | **The model never supplies a density or unit weight.** An ingredient created from a recipe line gets a name, category, dimension and counting word only, and is marked unreviewed. This replaces the earlier plan in ARCHITECTURE ("density or unit weight" from the model). | A guessed density turns into a confident, wrong quantity (rule 3, decision 19). Without facts the ingredient compares as "check manually", which is honest. |
+| 28 | **An unreviewed ingredient is searchable only by households that already use it** (in a recipe or the pantry). Recipe resolution can still match it by exact name, so two households importing the same page share one row. | Model output should not appear in every user's search box before a person has looked at it; exact-name reuse stops duplicates piling up. |
+| 29 | **Every call to the reader is recorded in `llm_usage`, including failures.** A failure with no token count costs zero but still counts toward the person's daily limit. | A failing call can still be billed, and a loop of failures must not be free to repeat. |
+| 30 | **The recipe cache holds the page's ingredient lines and their reading, keyed by address and reader version. Pasted text is never stored outside the household's own recipe.** A page first imported with no key is read once a key exists, without being fetched again; a failed reading is not cached. | The lines are needed to re-read after a prompt change; pasted text is private input with no address to share it under. |
+| 31 | **Recipe pages are fetched with an honest User-Agent** (`GroceryTrack/0.1 (recipe import)`), not a browser's. Sites that refuse get "paste the ingredient list instead". | Pretending to be a browser to get past a site's refusal is not something a public product should do, and pasting always works. |
+| 32 | **A recipe line keeps the unit the recipe states, even one the app cannot compare for that ingredient** (cups of spinach). The edit panel says so; the needs report will show "check manually". This differs from the pantry (decision 21) on purpose. | The pantry is the person's own estimate and can be asked for in another unit; a recipe says what it says, and changing it would be inventing data. |
+| 33 | **The reviewed catalogue's names are sent with every reading**, so the model answers "scallion" where the page says "green onions". Matching then needs an exact name or a similarity of 0.7 or more against a reviewed ingredient. | Far fewer near-duplicate ingredients than resolving free text afterwards. It roughly doubles the input tokens (about 433 names today); switch to a per-recipe shortlist if the catalogue passes a few thousand. |
+| 34 | **Limits, all set by environment variables:** 20 automatic readings per person per rolling 24 hours, US$10 of LLM spend per calendar month (UTC) across everyone, and 30 import attempts per person per hour whether or not the LLM is used. Past any of them the import still works, by hand. | The monthly figure is a tenth of the owner's credit; the daily one is A5. A model the price table does not know is costed at the dearest listed price, so the budget errs toward stopping. |
+| 35 | **Amounts below 1 are shown to three decimal places** (0.125 tsp, not 0.13), and the edit box holds the stored number, not the rounded one. | An eighth of a teaspoon shown as 0.13, then saved back as 0.13 by pressing Done, is a quietly changed quantity. |
 
 ## Assumed, pending the owner's confirmation
 
@@ -40,15 +50,15 @@ These were chosen to keep planning moving. Each is cheap to change before the mi
 |---|---|---|---|
 | A1 | **TypeScript**, not plain JavaScript. | Plain JS with JSDoc. | M0 |
 | A2 | **Fastify + Drizzle** for the API and database layer. | Express; Prisma or Kysely. | M0 |
-| A3 | **Unverified accounts cannot use LLM-backed features.** | Allow everything before verification and rely on caps alone. | M1 |
+| A3 | **Unverified accounts cannot use LLM-backed features.** Built this way in M4: an unconfirmed account can import, but its lines are not read automatically. | Allow everything before verification and rely on caps alone. | Still cheap to change |
 | A4 | **US and metric units, English-language recipes.** | Other locales. | M2 |
-| A5 | **Per-user caps of 20 recipe imports and 100 new barcodes a day.** | Tune after real use. | M4 |
+| A5 | **Per-user caps of 20 recipe imports and 100 new barcodes a day.** The recipe half is built (decision 34, `LLM_RECIPE_READS_PER_USER_PER_DAY`); the barcode half comes with M6. | Tune after real use. | M6 |
 
 ## Open
 
 | # | Question | Notes | Needed by |
 |---|---|---|---|
-| O2 | **Is the plan's API credit linked to the right Claude Console account?** | The app's API key and the plan's monthly credits must be in the same Console organisation. Only a real choice if the owner has more than one. Credits arrive monthly and do not roll over. | M4 |
+| O2 | **Is the plan's API credit linked to the right Claude Console account?** | The app's API key and the plan's monthly credits must be in the same Console organisation. Only a real choice if the owner has more than one. Credits arrive monthly and do not roll over. | Before the owner adds a key (M4 was built without one; decision 26) |
 | O3 | **Open Food Facts licence.** | The data is under ODbL. Confirm what attribution and share-alike mean for a cached product table in a public app. | M8 |
 | O4 | **Product name and domain.** | "Grocery Track" is the working title. | M8 |
 | O5 | **Is there ever a paid tier?** | Not in v1. If yes later, it changes how caps are set per user. | After v1 |

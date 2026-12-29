@@ -2,6 +2,7 @@ import { buildApp } from "./app";
 import { loadConfig } from "./config";
 import { createDb } from "./db/client";
 import { createDevOutbox } from "./email/sender";
+import { createClaudeLineReader } from "./llm/lineReader";
 import { createProductLookup } from "./products/lookup";
 
 const config = loadConfig();
@@ -35,8 +36,25 @@ const app = buildApp({
     appOrigin: config.APP_ORIGIN ?? null,
     cookieSecure: config.COOKIE_SECURE,
   },
+  recipes: {
+    lineReader: config.ANTHROPIC_API_KEY
+      ? createClaudeLineReader({ apiKey: config.ANTHROPIC_API_KEY, model: config.LLM_MODEL })
+      : null,
+    llmLimits: {
+      recipeReadsPerUserPerDay: config.LLM_RECIPE_READS_PER_USER_PER_DAY,
+      monthlyBudgetMicroUsd: Math.round(config.LLM_MONTHLY_BUDGET_USD * 1_000_000),
+    },
+  },
   lookupProduct: createProductLookup({ userAgent: config.PRODUCT_LOOKUP_USER_AGENT }),
 });
+
+if (!config.ANTHROPIC_API_KEY) {
+  app.log.warn(
+    "ANTHROPIC_API_KEY is not set. Recipes can still be imported, but their ingredient " +
+      "lines will not be read automatically: each line is filled in by hand. Set the key " +
+      "in .env and restart to turn automatic reading on.",
+  );
+}
 
 async function shutdown() {
   await app.close();

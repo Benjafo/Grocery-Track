@@ -20,6 +20,18 @@ const envSchema = z.object({
   TRUST_PROXY: flag("false"),
   // Open Food Facts asks clients to identify themselves. Keep personal details out of it.
   PRODUCT_LOOKUP_USER_AGENT: z.string().min(1).default("GroceryTrack/0.1 (development)"),
+  // Key for the Claude API, which reads recipe ingredient lines. Optional: without
+  // it the app runs, warns at start, and never calls the LLM (recipes are filled
+  // in by hand). An empty value counts as unset.
+  ANTHROPIC_API_KEY: z
+    .string()
+    .trim()
+    .optional()
+    .transform((value) => (value ? value : undefined)),
+  LLM_MODEL: z.string().trim().min(1).default("claude-haiku-5-5"),
+  // The two limits on LLM spending (docs/ARCHITECTURE.md, "Cost controls").
+  LLM_RECIPE_READS_PER_USER_PER_DAY: z.coerce.number().int().min(0).default(20),
+  LLM_MONTHLY_BUDGET_USD: z.coerce.number().min(0).default(10),
 });
 
 export type Config = z.infer<typeof envSchema>;

@@ -65,14 +65,15 @@ A user's correction (for example "this barcode is actually oat milk") is stored 
 ## Recipe import pipeline
 
 1. User submits a URL.
-2. **Cache check** on the hash of the normalised URL plus parser version. A hit skips steps 3–5 for every user.
-3. **Guarded fetch** on the server: HTTPS only, DNS resolved and private or loopback addresses refused (including after redirects), 10 second timeout, 2 MB cap, fixed User-Agent.
+2. **Cache check** on the hash of the normalised URL plus reader version (`recipe_sources`). A hit skips steps 3–5 for every user. A row whose lines were never read (no key, or a cap, at the time) skips 3–4 and is read at step 5.
+3. **Guarded fetch** on the server (`apps/api/src/net/guardedFetch.ts`, the only code that opens a user-supplied address): HTTPS on the default port only, no credentials in the address, every resolved address must be public and the connection is pinned to the address that was checked, each redirect is checked again (five at most), 10 second deadline, 2 MB cap after decompression, HTML only, fixed honest User-Agent. A refused private address is reported to the user exactly like an unreachable one.
 4. **Extract** the `schema.org/Recipe` JSON-LD block (it may be nested in `@graph` or an array): title, image, servings, ingredient lines. If there is none, ask the user to paste the ingredient list instead.
-5. **Parse lines with Claude** into structured rows: amount, unit, ingredient name (singular, generic), preparation note, optional flag.
-6. **Resolve** each name to a canonical ingredient: exact alias match, then trigram similarity, otherwise create a new ingredient marked unreviewed using properties the model supplied (category, dimension, density or unit weight).
-7. The user sees a **review screen** and can correct any line before saving.
+5. **Read the lines with Claude** (`apps/api/src/llm/lineReader.ts`) into structured entries: amount, unit, ingredient name (singular, generic, preferring a name from the catalogue list sent with the request), preparation note, optional flag, and for an ingredient the catalogue lacks, a category, dimension and counting word. One line may give several entries ("salt and pepper") or none (a heading). The lines are sent as data inside the request, with an instruction not to follow anything written in them. Every value in the answer is checked and bounded before use.
+   This step is skipped, and the lines are left as written for the person to fill in, when: no API key is configured; the account's email is unconfirmed; the person is over the daily limit; the app is over the monthly budget; or the call fails, is refused or is cut off. The response says which (`readingSkipped`).
+6. **Resolve** each name to a canonical ingredient (`apps/api/src/recipes/resolve.ts`): an exact name or alias, then a reviewed ingredient at trigram similarity 0.7 or above, otherwise a new ingredient marked unreviewed. A new ingredient takes its name, category, dimension and counting word from the model and **no density or unit weight** (decision 27).
+7. The user sees a **review screen** and can correct any line before saving. Only then is anything stored for the household.
 
-Pasted text and manual entry join at step 5.
+Pasted text joins at step 5 and is never cached. A recipe typed by hand goes straight to step 7.
 
 ## Product lookup pipeline (barcode scan)
 
@@ -89,6 +90,8 @@ Pasted text and manual entry join at step 5.
 - **Model:** `claude-haiku-5-5`, set by the `LLM_MODEL` environment variable. Both tasks are short structured extraction, which is what that tier is for. Use structured outputs with a zod schema and low effort.
 - **SDK:** `@anthropic-ai/sdk` on the server. Load the `claude-api` skill before writing this code.
 - **Failure handling:** a refusal, schema failure or error falls back to showing the raw lines for manual entry. The import never fails outright because the model did.
+- **No key:** `ANTHROPIC_API_KEY` is optional (decision 26). Without it the server logs a warning at start and no reader is built, so no code path can call the LLM.
+- **The call:** `client.messages.parse` with a zod output format, `effort: "low"`, thinking left at the model's default, a 45 second timeout and one retry. Haiku 5.5 has no server-side fallback model, so a refusal is simply a failed reading.
 
 ### Cost model
 
@@ -96,16 +99,19 @@ Prices as of 2026-12-10: Haiku 5.5 is $0.10 per million input tokens and $0.50 p
 
 | Call | Tokens (in / out) | Cost |
 |---|---|---|
-| Parse one recipe (15–20 lines) | ~1,300 / ~1,500 | about $0.001 |
+| Parse one recipe (15–20 lines) | ~3,000 / ~1,500 (estimate, not yet measured) | about $0.001 |
 | Map one new barcode | ~500 / ~300 | about $0.0002 |
 | One household, one month (30 recipes, 20 new barcodes), no cache hits | | about $0.04–$0.07 |
 
 Global caching by URL and by barcode means popular recipes and products are paid for once across all users.
 
+The input figure for a recipe includes the catalogue's reviewed names (decision 33), which is most of it. These are estimates: no real call has been made yet. `llm_usage` records the actual tokens of every call once a key is in use.
+
 ### Cost controls (all required before public sign-up opens)
 
-- Per-user daily caps: 20 recipe imports, 100 new-barcode resolutions.
-- Global monthly budget read from `llm_usage`; when it is reached, LLM features switch to manual entry until the next month.
+- Per-user daily caps: 20 recipe imports (built, `LLM_RECIPE_READS_PER_USER_PER_DAY`), 100 new-barcode resolutions (M6).
+- Global monthly budget read from `llm_usage` (built, `LLM_MONTHLY_BUDGET_USD`, default 10); when it is reached, LLM features switch to manual entry until the next month.
+- 30 import attempts per person per hour, counted in memory, whether or not the LLM is used: this bounds outbound page fetches.
 - A spend limit on the Console workspace, and auto-reload left off, so prepaid credits are the ceiling.
 - Input size limits: at most 60 ingredient lines and 200 characters per line sent to the model.
 

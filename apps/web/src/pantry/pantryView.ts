@@ -45,7 +45,7 @@ export function groupBySection(items: PantryItem[]): PantrySection[] {
 }
 
 // US kitchen habits first, then metric.
-const UNIT_ORDER: Unit[] = [
+export const UNIT_ORDER: Unit[] = [
   "each",
   "lb",
   "oz",

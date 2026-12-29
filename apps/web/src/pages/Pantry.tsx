@@ -1,13 +1,12 @@
 import {
   adjustStep,
-  formatAmount,
   formatQuantity,
-  unitText,
   type Ingredient,
   type PantryItem,
 } from "@grocery-track/shared";
 import { useEffect, useRef, useState } from "react";
 import { errorMessage } from "../api/client";
+import { AmountTag } from "../components/AmountTag";
 import { AppShell } from "../components/AppShell";
 import { AmountPanel } from "../pantry/AmountPanel";
 import { groupBySection } from "../pantry/pantryView";
@@ -156,12 +155,8 @@ function ShelfTag({ item }: { item: PantryItem }) {
   if (item.amount === 0) {
     return <span className="tag tag-out">Out</span>;
   }
-  const word = unitText(item.unit, item.amount, item.ingredient.countLabel);
   return (
-    <span className="tag">
-      <span className="tag-number">{formatAmount(item.amount)}</span>
-      {word && <span className="tag-unit">{word}</span>}
-    </span>
+    <AmountTag amount={item.amount} unit={item.unit} countLabel={item.ingredient.countLabel} />
   );
 }
 

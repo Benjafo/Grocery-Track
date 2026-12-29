@@ -10,12 +10,18 @@ import { registerHouseholdRoutes } from "./household/routes";
 import { registerOriginCheck } from "./http/originCheck";
 import { registerPantryRoutes } from "./pantry/routes";
 import { ProductLookupError, type ProductLookup } from "./products/lookup";
+import { registerRecipeRoutes, type RecipeOptions } from "./recipes/routes";
 
 export interface AppDeps {
   /** Resolves true when the database answers a trivial query. May reject. */
   checkDb: () => Promise<boolean>;
   /** Accounts, sessions and households. When omitted, those routes are not registered. */
   accounts?: AccountsOptions;
+  /**
+   * Recipe import settings. When omitted, recipes still work but ingredient lines
+   * are never read by the LLM (as when no API key is configured).
+   */
+  recipes?: RecipeOptions;
   /** Barcode lookup. When omitted, the product route is not registered. */
   lookupProduct?: ProductLookup;
   logger?: boolean;
@@ -46,6 +52,10 @@ export function buildApp(deps: AppDeps) {
     registerHouseholdRoutes(app, deps.accounts);
     registerCatalogueRoutes(app, deps.accounts.db);
     registerPantryRoutes(app, deps.accounts.db);
+    registerRecipeRoutes(app, deps.accounts.db, {
+      now: deps.accounts.now,
+      ...(deps.recipes ?? { lineReader: null }),
+    });
   }
 
   const lookupProduct = deps.lookupProduct;

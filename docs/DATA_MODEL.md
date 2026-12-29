@@ -68,15 +68,16 @@ Trigram index on `alias` and on `ingredients.name`. Both columns are constrained
 | fetched_at | timestamptz | |
 
 ### `recipe_sources`
-Global cache of parsed recipe pages.
+Global cache of recipe pages that have been fetched, and of how their lines were read. Never holds a recipe's method, and never holds pasted text.
 
 | Column | Type | Notes |
 |---|---|---|
-| url_hash | text, primary key | Hash of normalised URL plus parser version |
-| url | text | |
-| title, image_url | text | |
+| url_hash | text, primary key | SHA-256 of the reader version (`READER_VERSION`) and the normalised URL (fragment, credentials and tracking parameters removed) |
+| url | text | The normalised URL |
+| title, image_url | text | `image_url` is stored but not shown anywhere yet |
 | servings | numeric, null | |
-| parsed | jsonb | Structured ingredient rows |
+| lines | jsonb | The page's ingredient lines as written (array of strings) |
+| parsed | jsonb, null | The reader's answer: per line, a list of entries or null. Null until a reading succeeds, so a page fetched with no key or over a cap is read later without another fetch |
 | fetched_at | timestamptz | |
 
 ## Accounts
@@ -127,17 +128,18 @@ A household's own answer for a barcode. Wins over `products`.
 A row here also records that the household has confirmed this barcode, so later scans skip the confirmation prompt.
 
 ### `recipes`
-`id`, `household_id`, `title`, `source_url` (null for manual), `image_url`, `servings`, `notes`.
+`id`, `household_id`, `title`, `source_url` (null for manual), `image_url`, `servings`, `notes`, `created_at`, `updated_at`. No instructions column, on purpose (rule 7).
 
 ### `recipe_ingredients`
 | Column | Type | Notes |
 |---|---|---|
 | id | uuid | |
-| recipe_id | uuid | |
+| recipe_id | uuid | Deleting the recipe deletes its lines |
+| household_id | uuid | The same household as the recipe. Repeated here so every query on this table goes through `ownedBy` like any other household table |
 | position | int | Order on the page |
 | raw_text | text | The original line, always kept |
 | ingredient_id | uuid, null | Null if unresolved |
-| amount, unit | null allowed | Null amount means unquantified |
+| amount, unit | null allowed | Both null means unquantified ("salt, to taste"); a check constraint keeps them null together, and `amount` above zero. The unit is the recipe's own and may be one that cannot be compared for this ingredient (decision 32) |
 | preparation | text, null | "finely diced" |
 | optional | boolean | Optional lines are excluded from the report by default |
 
@@ -168,6 +170,8 @@ Append-only record of what went in the cart.
 
 ### `llm_usage`
 `id`, `user_id`, `household_id`, `kind` (recipe_parse, product_map), `model`, `input_tokens`, `output_tokens`, `cost_micro_usd`, `created_at`. Read before each call to enforce the per-user daily caps and the global monthly budget.
+
+One row per attempt, written after the call whether it succeeded or not (decision 29). `user_id` and `household_id` become null when the account or household is deleted, so the month's spending total survives. Cost is worked out from the price table in `apps/api/src/llm/usage.ts`.
 
 ## The needs calculation
 

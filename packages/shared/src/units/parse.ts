@@ -130,3 +130,21 @@ export function parseQuantity(text: string, countLabel?: string | null): ParseRe
 
   return { ok: true, quantity: { amount, unit } };
 }
+
+/**
+ * Splits a recipe line that starts with an amount: "1 1/2 cups flour, sifted" gives
+ * 1.5 cups and "flour, sifted". Only the plain cases are read. Anything else (a
+ * range, "a pinch of", a size in brackets) comes back whole with no quantity, so
+ * a person or the line parser on the server decides instead of a guess being made.
+ */
+export function splitLeadingQuantity(text: string): { quantity: Quantity | null; rest: string } {
+  const tokens = text.trim().split(/\s+/).filter(Boolean);
+  // Longest first, so "1 1/2 cups" wins over "1".
+  for (let count = Math.min(4, tokens.length); count >= 1; count--) {
+    const parsed = parseQuantity(tokens.slice(0, count).join(" "));
+    if (parsed.ok && parsed.quantity.amount > 0) {
+      return { quantity: parsed.quantity, rest: tokens.slice(count).join(" ") };
+    }
+  }
+  return { quantity: null, rest: tokens.join(" ") };
+}

@@ -5,3 +5,4 @@ apps/api/drizzle
 # A data table kept at one ingredient per line so it can be scanned and reviewed.
 apps/api/src/catalogue/seedIngredients.ts
 *.md
+apps/api/src/recipes/fixtures

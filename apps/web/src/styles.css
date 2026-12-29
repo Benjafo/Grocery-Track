@@ -12,6 +12,8 @@
  * - Shape: small 4px corners, like label stock. Hairlines between rows; no cards,
  *   no shadows.
  * - Touch targets are at least 44px.
+ * - Something that still needs the person (a recipe line with no ingredient) gets
+ *   a .flag: an outlined label in the warning colour. Never yellow.
  */
 :root {
   --paper: #f2f4f1;
@@ -240,6 +242,29 @@ a {
   color: var(--danger);
 }
 
+.button-danger {
+  border-color: var(--danger);
+  background: var(--danger);
+}
+
+/* "Back to the list" at the top of a screen that is one level down. */
+.back-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  font-weight: 600;
+}
+
+.back-link::before {
+  content: "";
+  width: 0.55rem;
+  height: 0.55rem;
+  margin-right: 0.5rem;
+  border-left: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(45deg);
+}
+
 /* ---------- Messages ---------- */
 
 .status {
@@ -327,7 +352,21 @@ a {
   font-size: 1rem;
 }
 
-.field input[aria-invalid="true"] {
+.field textarea {
+  min-height: 5rem;
+  padding: 0.6rem 0.75rem;
+  border: 1.5px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--shelf);
+  color: var(--ink);
+  font: inherit;
+  font-size: 1rem;
+  line-height: 1.45;
+  resize: vertical;
+}
+
+.field input[aria-invalid="true"],
+.field textarea[aria-invalid="true"] {
   border-color: var(--danger);
 }
 
@@ -719,7 +758,130 @@ a {
 .panel-extras {
   display: flex;
   justify-content: space-between;
+  align-items: center;
   gap: 1rem;
+}
+
+/* ---------- Recipes ---------- */
+
+.shelf-spaced,
+.shelf-action {
+  margin-top: 1rem;
+}
+
+a.shelf-name {
+  text-decoration: none;
+}
+
+.shelf-name-static {
+  cursor: default;
+}
+
+/* Still needs the person: a line with no ingredient chosen. */
+.flag {
+  flex: none;
+  padding: 0.35rem 0.6rem;
+  border-radius: 3px;
+  box-shadow: inset 0 0 0 1.5px var(--warn);
+  color: var(--warn);
+  font-family: var(--font-display);
+  font-size: 1.0625rem;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.needs-note {
+  margin: 0 0 0.625rem;
+  color: var(--warn);
+  font-size: 0.9375rem;
+}
+
+.needs-note a {
+  color: inherit;
+  font-weight: 600;
+}
+
+.reading-note {
+  min-height: 1.45em;
+  margin: 0.5rem 0 0;
+  color: var(--ink-soft);
+  font-size: 0.9375rem;
+}
+
+.recipe-notes {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.danger-zone {
+  margin-top: 2.5rem;
+}
+
+.choice-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+/* The recipe's own words for a line, quoted above the form that interprets them. */
+.recipe-wording {
+  margin: 0;
+  padding-left: 0.75rem;
+  border-left: 3px solid var(--line-strong);
+  color: var(--ink-soft);
+  overflow-wrap: anywhere;
+}
+
+.picker {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.picker input {
+  width: 100%;
+  height: 3rem;
+  padding: 0 0.75rem;
+  border: 2px solid var(--ink);
+  border-radius: var(--radius);
+  background: var(--shelf);
+  color: var(--ink);
+  font: inherit;
+  font-size: 1.0625rem;
+  appearance: none;
+}
+
+.picker input:focus-visible {
+  outline: 3px solid var(--tag);
+  outline-offset: 0;
+}
+
+.picker p {
+  margin: 0;
+}
+
+.picker-results .shelf-row {
+  min-height: 2.875rem;
+}
+
+.picker .link-button,
+.picker-change {
+  justify-self: start;
+}
+
+.check {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  min-height: 2.75rem;
+  cursor: pointer;
+}
+
+.check input {
+  width: 1.375rem;
+  height: 1.375rem;
+  margin: 0;
+  accent-color: var(--ink);
 }
 
 /* ---------- Household and development pages ---------- */

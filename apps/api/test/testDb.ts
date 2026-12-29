@@ -21,10 +21,12 @@ export function testDatabaseUrl(): string {
 /**
  * Empties every table that holds account or household data. Add new such tables
  * here as migrations introduce them. The global ingredient catalogue is left in
- * place: it is reference data loaded once by the test setup.
+ * place: it is reference data loaded once by the test setup. Ingredients that a
+ * test caused to be created automatically (unreviewed ones) are removed.
  */
 export async function resetDb(db: Db): Promise<void> {
   await db.execute(
-    sql`truncate table pantry_items, household_invites, email_tokens, sessions, users, households restart identity cascade`,
+    sql`truncate table llm_usage, recipe_sources, recipe_ingredients, recipes, pantry_items, household_invites, email_tokens, sessions, users, households restart identity cascade`,
   );
+  await db.execute(sql`delete from ingredients where not reviewed`);
 }

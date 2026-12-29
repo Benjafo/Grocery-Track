@@ -10,6 +10,9 @@ import { ForgotPassword } from "./pages/ForgotPassword";
 import { Household } from "./pages/Household";
 import { Login } from "./pages/Login";
 import { Pantry } from "./pages/Pantry";
+import { RecipeDetail } from "./pages/RecipeDetail";
+import { RecipeNew } from "./pages/RecipeNew";
+import { Recipes } from "./pages/Recipes";
 import { ResetPassword } from "./pages/ResetPassword";
 import { ScanTest } from "./pages/ScanTest";
 import { Signup } from "./pages/Signup";
@@ -35,6 +38,38 @@ createRoot(root).render(
             element={
               <RequireAuth>
                 <Pantry />
+              </RequireAuth>
+            }
+          />
+          <Route
+            path="/recipes"
+            element={
+              <RequireAuth>
+                <Recipes />
+              </RequireAuth>
+            }
+          />
+          <Route
+            path="/recipes/new"
+            element={
+              <RequireAuth>
+                <RecipeNew />
+              </RequireAuth>
+            }
+          />
+          <Route
+            path="/recipes/:id"
+            element={
+              <RequireAuth>
+                <RecipeDetail />
+              </RequireAuth>
+            }
+          />
+          <Route
+            path="/recipes/:id/edit"
+            element={
+              <RequireAuth>
+                <RecipeDetail editing />
               </RequireAuth>
             }
           />

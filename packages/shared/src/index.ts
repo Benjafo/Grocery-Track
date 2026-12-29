@@ -4,4 +4,5 @@ export * from "./health";
 export * from "./ingredient";
 export * from "./pantry";
 export * from "./product";
+export * from "./recipe";
 export * from "./units";

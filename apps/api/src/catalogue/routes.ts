@@ -1,13 +1,14 @@
 import { ingredientSearchQuerySchema, type IngredientSearchResponse } from "@grocery-track/shared";
 import type { FastifyInstance } from "fastify";
-import { requireSession } from "../auth/context";
+import { authOf, requireSession } from "../auth/context";
 import type { Db } from "../db/client";
 import { parseOrReply } from "../http/validate";
 import { searchIngredients } from "./search";
 
 /**
- * The ingredient catalogue is global: the same for every household, and read-only
- * to users. So there is no household filter here, but a session is still required.
+ * The ingredient catalogue is global and read-only to users. The household is
+ * passed to the search only so that it can hide unchecked ingredients other
+ * households' recipes created (see `findIngredients`).
  */
 export function registerCatalogueRoutes(app: FastifyInstance, db: Db): void {
   app.get("/api/ingredients", { preHandler: requireSession }, async (request, reply) => {
@@ -15,7 +16,7 @@ export function registerCatalogueRoutes(app: FastifyInstance, db: Db): void {
     if (!query) return reply;
 
     const body: IngredientSearchResponse = {
-      ingredients: await searchIngredients(db, query.q, query.limit),
+      ingredients: await searchIngredients(db, query.q, query.limit, authOf(request).householdId),
     };
     return body;
   });

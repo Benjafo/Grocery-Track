@@ -91,6 +91,24 @@ Notes for later milestones:
 
 **Accept when:** ten real recipe URLs import with at most two wrong lines each; a second import of the same URL makes no LLM call; exceeding the cap degrades to manual entry with a clear message.
 
+**Built (2026-12-29). Two of three criteria pass; the first has not been run, so the box stays unticked.**
+
+- _Ten real URLs, at most two wrong lines each:_ **not run.** No Claude API key is configured, by the owner's choice for now, so the real model has never read a line. Everything around the call is tested with a stand-in reader, and the request itself is type-checked against the installed SDK, but the prompt in `apps/api/src/llm/lineReader.ts` is untried. To run it: put `ANTHROPIC_API_KEY` in `.env`, restart the stack, import ten recipes, and count the lines that need correcting on the review screen. Expect a round of prompt tuning; raise `READER_VERSION` with each prompt change so cached readings are not reused.
+- _Second import makes no LLM call:_ passes. An API test imports one address three times (twice by one household, once by another with tracking parameters added) and sees one reader call, one page fetch and one `llm_usage` row. Repeated in a browser against a stand-in API.
+- _Over the cap, manual entry with a clear message:_ passes. API tests cover the per-person daily limit, the monthly budget, an unconfirmed email address, a reader failure and no key at all: each returns the recipe with its lines as written and a reason, and none fails the import. The no-key case was walked in a browser at phone size against the real server: the server warns once at start, the import opens with "Automatic reading of ingredient lines is not set up on this server", and each line is filled in by hand.
+
+What exists: guarded fetch (78 tests, including redirects to private addresses and DNS answers that mix public and private); JSON-LD extraction against reduced fixtures from 18 sites (50 tests); the reader, metering, caps and cache; recipe list, add (web address, pasted list, or typed by hand), review-and-correct, detail, edit and delete. 673 tests in all (API 340, web 60, shared 273).
+
+Notes for later milestones:
+
+- **Sites that refuse automated readers.** In a survey of 24 recipe sites through the real fetcher, Serious Eats, Simply Recipes and Cookie and Kate answered 403, and Allrecipes did so intermittently. The app keeps an honest User-Agent (decision 31); those sites get "paste the ingredient list instead", and the pasted recipe still links to the page.
+- **Not tried on a real phone.** The review screen was walked in headless Chrome at 390 × 844. The owner should import or paste one recipe on their phone.
+- **Unreviewed ingredients have no review path yet.** The reader can create catalogue rows with `reviewed = false` and no conversion facts. They are hidden from other households' search (decision 28) and compare as "check manually" until someone adds facts. Before public launch (M8) there needs to be a way to list, correct, merge and approve them; for now that is a SQL query and an edit to the seed file.
+- **For M5:** a recipe line may be in a unit that cannot be compared for its ingredient (cups of spinach; decision 32), may have no amount ("salt, to taste"), or may have no ingredient at all. All three must land in "check manually" or be listed separately, never dropped. `canCompare` in `apps/web/src/recipes/recipeView.ts` is only a hint on the edit panel; the report must decide through `convertToDimension`.
+- **Amounts read as decimals.** A tag shows "0.5 cups" for the recipe's "½ cup". Showing common fractions would be a change to `formatAmount` in `packages/shared`; worth doing once the report (M5) shows many amounts side by side.
+- `searchIngredients` now takes the household id (it hides other households' unreviewed ingredients). M6's product mapping should call `findIngredients`, as recipe resolution does.
+- Recipe images: `image_url` is stored but nothing shows it. Showing another site's image means hot-linking it; decide with the licence questions in M8.
+
 ## [ ] M5 — Periods and the needs report
 
 - Create and edit periods; add recipes with target servings; add extras

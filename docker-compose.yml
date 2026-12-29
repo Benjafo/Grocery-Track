@@ -32,6 +32,10 @@ services:
       DATABASE_URL: postgres://grocery:grocery@db:5432/grocery
       PORT: "3000"
       HOST: 0.0.0.0
+      # Optional. Read from the .env file beside this one; empty means recipe lines
+      # are never sent to the LLM.
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      LLM_MODEL: ${LLM_MODEL:-claude-haiku-5-5}
       # File-change events do not cross the Docker bind mount, so the reloader polls.
       CHOKIDAR_USEPOLLING: "1"
       CHOKIDAR_INTERVAL: "500"

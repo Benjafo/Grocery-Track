@@ -5,6 +5,8 @@ import { buildApp } from "../src/app";
 import { SESSION_COOKIE, type AuthLimits } from "../src/auth/context";
 import { createDb } from "../src/db/client";
 import { createDevOutbox } from "../src/email/sender";
+import { GuardedFetchError } from "../src/net/guardedFetch";
+import type { RecipeOptions } from "../src/recipes/routes";
 import { resetDb, testDatabaseUrl } from "./testDb";
 
 export const PASSWORD = "correct horse battery";
@@ -27,7 +29,13 @@ export interface TestUser {
   me: MeResponse;
 }
 
-export async function createHarness(options: { limits?: Partial<AuthLimits> } = {}) {
+export async function createHarness(
+  options: {
+    limits?: Partial<AuthLimits>;
+    /** Recipe import: a fake page fetcher and line reader. Tests never use the network. */
+    recipes?: Partial<RecipeOptions>;
+  } = {},
+) {
   const { pool, db } = createDb(testDatabaseUrl());
   await resetDb(db);
 
@@ -44,6 +52,14 @@ export async function createHarness(options: { limits?: Partial<AuthLimits> } = 
       cookieSecure: true,
       now: () => clock.now,
       limits: { ...RELAXED_LIMITS, ...options.limits },
+    },
+    recipes: {
+      lineReader: null,
+      fetchPage: async () => {
+        throw new GuardedFetchError("network", "tests do not use the network");
+      },
+      importsPerUser: [1000, 60_000],
+      ...options.recipes,
     },
   });
 
@@ -81,6 +97,12 @@ export async function createHarness(options: { limits?: Partial<AuthLimits> } = 
     return user;
   }
 
+  /** Confirms the user's email address with the link from their sign-up email. */
+  async function verify(user: TestUser): Promise<void> {
+    const res = await post("/api/auth/verify-email", { token: latestToken(user.email) });
+    if (res.statusCode >= 300) throw new Error(`verification failed: ${res.body}`);
+  }
+
   /** Emails sent to this address, most recent first. */
   function emailsTo(email: string) {
     return outbox.list().filter((message) => message.to === email);
@@ -113,6 +135,7 @@ export async function createHarness(options: { limits?: Partial<AuthLimits> } = 
     signUp,
     logIn,
     createUser,
+    verify,
     emailsTo,
     latestToken,
     advance,

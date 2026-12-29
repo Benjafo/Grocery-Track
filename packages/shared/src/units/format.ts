@@ -69,12 +69,13 @@ export function unitText(unit: Unit, amount: number, countLabel?: string | null)
 }
 
 /**
- * An amount for display, rounded to what is useful to read: 2 decimals below 10,
- * 1 below 100, none above. Never used for storage or arithmetic.
+ * An amount for display, rounded to what is useful to read: 3 decimals below 1 (so
+ * an eighth of a teaspoon reads 0.125, not 0.13), 2 below 10, 1 below 100, none
+ * above. Never used for storage or arithmetic.
  */
 export function formatAmount(amount: number): string {
   const magnitude = Math.abs(amount);
-  const decimals = magnitude >= 100 ? 0 : magnitude >= 10 ? 1 : 2;
+  const decimals = magnitude >= 100 ? 0 : magnitude >= 10 ? 1 : magnitude >= 1 ? 2 : 3;
   // Number() drops trailing zeros: "1.50" becomes "1.5".
   return String(Number(amount.toFixed(decimals)));
 }

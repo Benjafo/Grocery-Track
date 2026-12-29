@@ -1,6 +1,8 @@
 import type { IngredientSearchResult } from "@grocery-track/shared";
 import { sql, type SQL } from "drizzle-orm";
 import type { Db } from "../db/client";
+import { pantryItems, recipeIngredients } from "../db/schema";
+import { ownedBy } from "../household/scope";
 import { toCategory } from "./ingredient";
 
 /** Lower-cases and collapses whitespace, the form names and aliases are stored in. */
@@ -19,9 +21,23 @@ type SearchRow = {
   density_g_per_ml: string | null;
   unit_weight_g: string | null;
   assume_on_hand: boolean;
+  reviewed: boolean;
   term: string;
   is_name: boolean;
+  tier: number;
+  score: number;
 };
+
+/** A catalogue match with how good it is, for callers that must judge it. */
+export interface IngredientMatch {
+  ingredient: IngredientSearchResult;
+  /** The query is exactly the ingredient's name or one of its aliases. */
+  exact: boolean;
+  /** Trigram similarity between the query and the matched name, from 0 to 1. */
+  similarity: number;
+  /** False for an ingredient created automatically and not yet checked. */
+  reviewed: boolean;
+}
 
 /**
  * Finds catalogue ingredients by name or alias, best match first. Tolerates
@@ -36,9 +52,43 @@ export async function searchIngredients(
   db: Db,
   query: string,
   limit: number,
+  /** The household searching: see `findIngredients`. */
+  householdId: string,
 ): Promise<IngredientSearchResult[]> {
+  const matches = await findIngredients(db, query, limit, { visibleTo: householdId });
+  return matches.map((match) => match.ingredient);
+}
+
+/**
+ * The matcher behind `searchIngredients`, with each match's quality. This is the
+ * only place ingredient text is matched to the catalogue.
+ *
+ * `visibleTo` hides unchecked ingredients that the household has never used.
+ * Those are created automatically from recipe text that anyone can submit, so
+ * they must not show up in a stranger's search. A household still finds the ones
+ * in its own recipes and pantry. Without `visibleTo` (matching a recipe line on
+ * the server) every ingredient is considered.
+ */
+export async function findIngredients(
+  db: Db,
+  query: string,
+  limit: number,
+  options: { visibleTo?: string } = {},
+): Promise<IngredientMatch[]> {
   const q = normaliseSearchText(query);
   if (q === "") return [];
+
+  const household = options.visibleTo;
+  const visible =
+    household === undefined
+      ? sql`true`
+      : sql`(i.reviewed
+          or exists (select 1 from ${recipeIngredients}
+                     where ${ownedBy(recipeIngredients, household)}
+                       and ${recipeIngredients.ingredientId} = i.id)
+          or exists (select 1 from ${pantryItems}
+                     where ${ownedBy(pantryItems, household)}
+                       and ${pantryItems.ingredientId} = i.id))`;
 
   // The query is matched literally: its own % and _ are not LIKE wildcards.
   const escaped = q.replace(/[\\%_]/g, "\\$&");
@@ -82,23 +132,29 @@ export async function searchIngredients(
     )
     select
       i.id, i.name, i.category, i.default_dimension, i.count_label,
-      i.density_g_per_ml, i.unit_weight_g, i.assume_on_hand,
-      best.term, best.is_name
+      i.density_g_per_ml, i.unit_weight_g, i.assume_on_hand, i.reviewed,
+      best.term, best.is_name, best.tier, best.score
     from best
     join ingredients i on i.id = best.ingredient_id
+    where ${visible}
     order by best.tier desc, best.score desc, length(i.name), i.name
     limit ${limit}
   `);
 
   return result.rows.map((row) => ({
-    id: row.id,
-    name: row.name,
-    category: toCategory(row.category),
-    defaultDimension: row.default_dimension,
-    countLabel: row.count_label,
-    densityGPerMl: row.density_g_per_ml === null ? null : Number(row.density_g_per_ml),
-    unitWeightG: row.unit_weight_g === null ? null : Number(row.unit_weight_g),
-    assumeOnHand: row.assume_on_hand,
-    matchedAlias: row.is_name ? null : row.term,
+    ingredient: {
+      id: row.id,
+      name: row.name,
+      category: toCategory(row.category),
+      defaultDimension: row.default_dimension,
+      countLabel: row.count_label,
+      densityGPerMl: row.density_g_per_ml === null ? null : Number(row.density_g_per_ml),
+      unitWeightG: row.unit_weight_g === null ? null : Number(row.unit_weight_g),
+      assumeOnHand: row.assume_on_hand,
+      matchedAlias: row.is_name ? null : row.term,
+    },
+    exact: Number(row.tier) === 3,
+    similarity: Number(row.score),
+    reviewed: row.reviewed,
   }));
 }
