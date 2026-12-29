@@ -20,6 +20,11 @@ Decided in the planning session on 2026-12-28. Change these only if the owner as
 | 12 | **Hosted on the owner's existing DigitalOcean droplet.** | Owner's choice. Already paid for, so it adds no new bill. |
 | 13 | **Deployment inputs are configuration, not design.** The owner supplies credentials (email provider API key, Anthropic API key, droplet access) at deploy time. The code stays provider-neutral: email goes through one `sendEmail` function with the provider chosen by environment variable. | Owner's choice. Nothing before M8 depends on which email provider or droplet size is used. |
 
+| 14 | **Sign-up does not sign the user in, and answers the same whether or not the email is already registered.** An existing address gets a "you already have an account" email instead. Sign-in and password reset are equally silent about which emails exist. | A public sign-up form must not let anyone test which email addresses have accounts. The cost is one extra step (sign in after signing up). |
+| 15 | **Sign-in locks an email address for 15 minutes after 10 attempts**, right password or not, and each IP address gets 30 attempts per 15 minutes. | Stops password guessing. The trade-off: someone who knows a user's email can lock that user out for 15 minutes at a time. Accepted for v1; revisit at M8 if it is abused. |
+| 16 | **Cross-site request protection is `SameSite=Lax` cookies plus an Origin-must-match-Host check** on every state-changing request, with no CSRF token. | Enough for a same-site app, and nothing for the client to manage. It requires every proxy in front of the API to pass the `Host` header through unchanged (the Vite dev proxy does; the M8 reverse proxy must). |
+| 17 | **API tests run against a real Postgres database** (`grocery_test`, created and migrated automatically on the dev server), not a mock. | Household isolation and the sign-in flows are database behaviour; a mock would not catch a missing household filter. The cost: `npm test` needs the database container running. |
+
 ## Assumed, pending the owner's confirmation
 
 These were chosen to keep planning moving. Each is cheap to change before the milestone named.

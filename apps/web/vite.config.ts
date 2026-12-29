@@ -15,7 +15,9 @@ export default defineConfig({
     proxy: {
       "/api": {
         target: process.env.API_PROXY_TARGET ?? "http://localhost:3000",
-        changeOrigin: true,
+        // Keep the browser's Host header: the API compares it with the Origin header
+        // to refuse cross-site requests, and uses it for links in development emails.
+        changeOrigin: false,
       },
     },
     // File-change events do not always cross the Docker bind mount; Compose turns polling on.

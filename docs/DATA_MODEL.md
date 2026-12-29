@@ -79,7 +79,7 @@ Global cache of parsed recipe pages.
 `id`, `email` (unique, stored lower-cased), `password_hash` (argon2id), `email_verified_at` (null until verified), `display_name`, `household_id`.
 
 ### `sessions`
-`id` (random token hash), `user_id`, `expires_at`.
+`id` (SHA-256 of the random token in the cookie), `user_id`, `expires_at`. Sessions last 30 days.
 
 ### `email_tokens`
 Single-use links for verification and password reset. Only the hash of the token is stored.
@@ -90,7 +90,9 @@ Single-use links for verification and password reset. Only the hash of the token
 `id`, `name`.
 
 ### `household_invites`
-`token_hash` (primary key), `household_id`, `created_by`, `expires_at`, `used_at`.
+`id` (primary key), `token_hash` (unique), `household_id`, `created_by`, `expires_at`, `used_at`.
+
+The secret in the link is shown once, when the invitation is created; only its hash is stored. The separate `id` is what the app uses to list and cancel invitations, so the secret never has to be sent again. Invitations last seven days and work once. Accepting one moves the user to the inviting household and deletes the household they left if it has no members.
 
 ## Household tables
 

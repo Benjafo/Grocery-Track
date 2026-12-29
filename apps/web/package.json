@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@grocery-track/shared": "*",
+    "@tanstack/react-query": "^5.109.0",
     "barcode-detector": "^3.2.6",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

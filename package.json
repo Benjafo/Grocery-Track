@@ -19,7 +19,8 @@
     "format:check": "prettier --check .",
     "db:new-migration": "npm run db:new-migration -w @grocery-track/api --",
     "db:generate": "npm run db:generate -w @grocery-track/api",
-    "db:migrate": "npm run db:migrate -w @grocery-track/api"
+    "db:migrate": "npm run db:migrate -w @grocery-track/api",
+    "db:seed": "npm run db:seed -w @grocery-track/api"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

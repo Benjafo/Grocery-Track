@@ -22,7 +22,7 @@ Stand up the skeleton and test the riskiest device-dependent piece first.
 
 **Progress (2026-12-28):** everything is built. Verified: type checks, lint, 14 unit tests, production web build, health endpoint through Docker (direct and via the web proxy), and the bundled WebAssembly decoder reading a synthetic EAN-13 from a fake camera in headless Chrome in 0.7 s. **First phone test (2026-12-28):** the camera and decoder worked, but one ketchup bottle (a short UPC-E code on a curved, glossy label) produced four different numbers. In response the scanner now normalises every read to a 14-digit GTIN and accepts a product only after three agreeing reads within 1.5 seconds (`apps/web/src/scanner/filter.ts`). The scan-test page posts its results to a dev-only endpoint, readable with `curl http://localhost:3000/api/dev/scan-log`. **Still to do before ticking the box:** (1) the owner rescans real packages with their phone to confirm the filter removes the stray numbers; (2) nothing is committed to git yet. The first migration (`0000_init.sql`, enables `pg_trgm`) was applied to the dev database on 2026-12-28.
 
-## [ ] M1 — Accounts and households
+## [x] M1 — Accounts and households
 
 - Email and password sign-up and sign-in (argon2id), session cookies, logout, `GET /me`
 - Email verification and password reset through single-use emailed links
@@ -32,6 +32,15 @@ Stand up the skeleton and test the riskiest device-dependent piece first.
 - The household-scoped query helper and the cross-household test pattern every later milestone reuses
 
 **Accept when:** a new user can sign up, verify, sign out, reset their password and sign back in; two test users in different households cannot see each other's household; an invited user joins the inviter's household.
+
+**Done (2026-12-28).** All three criteria pass twice over: as API tests against a real Postgres test database (`apps/api/src/auth/routes.test.ts`, `auth/protections.test.ts`, `household/routes.test.ts`), and as a 28-step walk through the real screens in headless Chrome against the Docker stack (sign up, verify by emailed link, sign out, reset, sign back in, invite, second person joins). The owner has not yet clicked through it personally. Migration `0001_accounts.sql` was applied to the dev database on 2026-12-28.
+
+Notes for later milestones:
+
+- Nothing is really emailed yet. In development, emails are printed in the API log and listed at `/dev/emails` in the web app. The API refuses to start with `NODE_ENV=production` until M8 wires in the real provider.
+- Rate limits here are in memory and cover only the auth routes. M8 adds limits on every route and must use a shared store if the API ever runs as more than one process.
+- Expired sessions are removed when their owner next signs in; expired email tokens and invitations are not removed at all. M8 should add a periodic clean-up.
+- The email-verified flag is on `request.auth.emailVerified`, ready for M4 and M6 to gate LLM-backed features (assumption A3).
 
 ## [ ] M2 — Units and ingredient catalogue
 

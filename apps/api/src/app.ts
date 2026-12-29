@@ -1,21 +1,36 @@
+import cookie from "@fastify/cookie";
 import { normalizeGtin, type HealthResponse } from "@grocery-track/shared";
 import Fastify from "fastify";
+import { registerSessionResolver, type AccountsOptions } from "./auth/context";
+import { registerAuthRoutes } from "./auth/routes";
 import { registerDevScanLog } from "./devScanLog";
+import type { DevOutbox } from "./email/sender";
+import { registerHouseholdRoutes } from "./household/routes";
+import { registerOriginCheck } from "./http/originCheck";
 import { ProductLookupError, type ProductLookup } from "./products/lookup";
 
 export interface AppDeps {
   /** Resolves true when the database answers a trivial query. May reject. */
   checkDb: () => Promise<boolean>;
+  /** Accounts, sessions and households. When omitted, those routes are not registered. */
+  accounts?: AccountsOptions;
   /** Barcode lookup. When omitted, the product route is not registered. */
   lookupProduct?: ProductLookup;
   logger?: boolean;
   /** Registers development-only routes under /api/dev. Must be false in production. */
   devRoutes?: boolean;
+  /** With `devRoutes`, exposes emails "sent" in development at /api/dev/emails. */
+  devOutbox?: DevOutbox;
+  /** Set when a reverse proxy sits in front, so `request.ip` is the real client address. */
+  trustProxy?: boolean;
 }
 
 /** Builds the Fastify app without starting it, so tests can call routes with `app.inject`. */
 export function buildApp(deps: AppDeps) {
-  const app = Fastify({ logger: deps.logger ?? false });
+  const app = Fastify({ logger: deps.logger ?? false, trustProxy: deps.trustProxy ?? false });
+
+  app.register(cookie);
+  registerOriginCheck(app);
 
   app.get("/api/health", async (_request, reply) => {
     const db = await deps.checkDb().catch(() => false);
@@ -23,10 +38,16 @@ export function buildApp(deps: AppDeps) {
     return reply.code(db ? 200 : 503).send(body);
   });
 
+  if (deps.accounts) {
+    registerSessionResolver(app, deps.accounts);
+    registerAuthRoutes(app, deps.accounts);
+    registerHouseholdRoutes(app, deps.accounts);
+  }
+
   const lookupProduct = deps.lookupProduct;
   if (lookupProduct) {
-    // Not yet behind a session or rate limit: sign-in arrives in M1 and limits in M8.
-    // Both must cover this route before the app is reachable from the internet.
+    // Not yet behind a session or rate limit: limits arrive in M8, and M6 puts this
+    // behind sign-in. Both must be in place before the app is reachable from the internet.
     app.get<{ Params: { gtin: string } }>("/api/products/:gtin", async (request, reply) => {
       const gtin = normalizeGtin(request.params.gtin);
       if (gtin === null) {
@@ -44,7 +65,11 @@ export function buildApp(deps: AppDeps) {
     });
   }
 
-  if (deps.devRoutes) registerDevScanLog(app);
+  if (deps.devRoutes) {
+    registerDevScanLog(app);
+    const outbox = deps.devOutbox;
+    if (outbox) app.get("/api/dev/emails", async () => ({ emails: outbox.list() }));
+  }
 
   return app;
 }

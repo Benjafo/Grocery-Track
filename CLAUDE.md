@@ -2,7 +2,7 @@
 
 A public web app for households to track pantry quantities, import the recipes they plan to cook in a shopping period, see what they have versus what they need, and scan barcodes in the store so the remaining-to-buy list updates live.
 
-**Status (2026-12-28): planning complete, no code yet.** Start with milestone M0 in `docs/ROADMAP.md`.
+**Status (2026-12-28): M0 (skeleton, scanner) and M1 (accounts, households) are built.** Next is M2 in `docs/ROADMAP.md`. M0's box stays unticked until the owner rescans real packages on their phone.
 
 ## Read before working
 
@@ -43,13 +43,14 @@ Run from the repository root.
 |---|---|
 | `npm run dev` | Builds and starts Postgres, API and web in Docker. The API applies pending migrations to the dev database on start. |
 | `npm run down` | Stops the stack. The database volume is kept. |
-| `npm test` | Vitest in all three workspaces |
+| `npm test` | Vitest in all three workspaces. The API tests need Postgres running (`docker compose up -d db`); they create and migrate their own `grocery_test` database and never touch the dev data. |
 | `npm run typecheck` | `tsc --noEmit` in all three workspaces |
 | `npm run lint` | ESLint |
 | `npm run format` | Prettier (write). `npm run format:check` to verify only. |
 | `npm run db:generate` | Generate a migration from changes to `apps/api/src/db/schema.ts` |
 | `npm run db:new-migration -- --name=<name>` | Create an empty SQL migration to fill in by hand |
 | `npm run db:migrate` | Apply migrations to the database in `DATABASE_URL` (host use; Compose does this itself) |
+| `npm run db:seed` | Create (or reset) the development test account, `test@example.com` / `grocery-test-1234`, already verified. Refuses to run when `NODE_ENV=production`. Test data never goes in a migration: migrations also run in production. |
 
 Run one workspace's tests with `npm test -w @grocery-track/api` (or `web`, `shared`).
 
@@ -86,3 +87,14 @@ After changing any `package.json`, rebuild the image: dependencies live inside i
 - All camera scanning goes through the `Scanner` interface in `apps/web/src/scanner`. Screens never call a barcode library directly.
 - Raw decoder reads are never trusted directly. Pass them through `createScanFilter` (three agreeing reads, compared as GTINs) and act only on the `accepted` outcome. Store and compare product numbers only in the 14-digit form from `normalizeGtin`.
 - `/scan-test` and the API's `/api/dev/scan-log` routes are throwaway M0 tooling. The dev routes are not registered when `NODE_ENV=production`.
+
+## Accounts, sessions and households (M1)
+
+- **Who is calling** comes only from `request.auth` (`userId`, `householdId`, `emailVerified`), which `apps/api/src/auth/context.ts` fills from the session cookie. Protect a route with `{ preHandler: requireSession }` and read it with `authOf(request)`. Never take a user or household id from the request body, query or path.
+- **Household filter:** build it with `ownedBy(table, auth.householdId)` from `apps/api/src/household/scope.ts`. Do not write the `eq` by hand; searching for queries without `ownedBy(` is how isolation is reviewed.
+- **Request bodies** are validated with a zod schema from `packages/shared` through `parseOrReply` (`apps/api/src/http/validate.ts`), which answers 400 with per-field messages the web forms display.
+- **Email** goes through the `sendEmail` function passed into `buildApp`. In development nothing is sent: messages are printed in the API log and listed at `https://localhost:5173/dev/emails`. Anyone on the same network can open that page, so use only made-up accounts in development.
+- **Responses never reveal whether an email has an account** (sign-up, sign-in, forgot password). Keep it that way when touching those routes; the tests check it.
+- **Tests that need accounts** use `createHarness()` from `apps/api/test/harness.ts` (real app, test database, captured emails, movable clock). Every new household-owned endpoint gets a test that a user from another household gets nothing back, modelled on `apps/api/src/household/routes.test.ts`. Add each new table to `resetDb` in `apps/api/test/testDb.ts`.
+- **Web:** call the API through `api` in `apps/web/src/api/client.ts` and parse responses with the shared schemas; server data is held with TanStack Query; `useMe()` gives the signed-in user; wrap signed-in pages in `RequireAuth`.
+- The Vite proxy must keep `changeOrigin: false`: the API refuses state-changing requests whose `Origin` does not match `Host`.

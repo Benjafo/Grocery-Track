@@ -1,4 +1,4 @@
-/* Minimal styling for milestone M0. The real visual design is set in M3. */
+/* Minimal styling for milestones M0 and M1. The real visual design is set in M3. */
 :root {
   --ink: #14201a;
   --muted: #5b6b62;
@@ -93,6 +93,127 @@ a {
 .button-secondary {
   background: var(--card);
   color: var(--accent);
+}
+
+.button-small {
+  min-height: 2.75rem;
+  padding: 0.4rem 0.8rem;
+  font-size: 0.9rem;
+}
+
+.button-wide {
+  display: block;
+  width: 100%;
+  text-align: center;
+}
+
+.button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.page-narrow {
+  max-width: 26rem;
+}
+
+.topbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+}
+
+.brand {
+  margin: 0.5rem 0;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.brand a {
+  text-decoration: none;
+}
+
+.status p {
+  margin: 0 0 0.5rem;
+}
+
+.status p:last-child {
+  margin-bottom: 0;
+}
+
+.status + .button,
+.button + .status {
+  margin-top: 1rem;
+}
+
+.field {
+  display: grid;
+  gap: 0.3rem;
+  margin: 1rem 0;
+}
+
+.field label {
+  font-weight: 600;
+}
+
+.field input {
+  min-height: 2.75rem;
+  padding: 0 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  background: var(--card);
+  color: var(--ink);
+  /* 16px or larger stops iOS Safari zooming in when the field is focused. */
+  font: inherit;
+  font-size: 1rem;
+}
+
+.field input[aria-invalid="true"] {
+  border-color: var(--bad);
+}
+
+.field-hint,
+.field-error {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.field-error {
+  color: var(--bad);
+}
+
+.form-links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  margin: 1.25rem 0;
+}
+
+.invite-link {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+.email {
+  margin: 1rem 0;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  background: var(--card);
+}
+
+.email h2 {
+  margin: 0.25rem 0 0.5rem;
+}
+
+.email-body {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .viewfinder {
