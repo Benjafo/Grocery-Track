@@ -1,4 +1,6 @@
 import {
+  cartAddRequestSchema,
+  cartItemSchema,
   needs,
   type CartItem,
   type Ingredient,
@@ -10,18 +12,24 @@ import {
   addedText,
   amountStart,
   cartItemDetail,
+  connectionText,
   cookedText,
   cookAskText,
+  extraChange,
+  finishBlocker,
   finishButtonText,
   finishText,
   layoutTrip,
   leftToGet,
   lookupNote,
   lookupTitle,
+  ingredientChange,
   notUsedText,
+  scanChange,
   severalShoppers,
   tripRowDetail,
   tripSummary,
+  unresolvedTitle,
 } from "./shoppingView";
 
 // The rows these tests lay out and word are made by the real calculation, so the
@@ -388,5 +396,116 @@ describe("finishing and cooking", () => {
     const said = reasons.map((reason) => notUsedText({ rawText: "2 tbsp butter", reason }));
     expect(said[5]).toBe("2 tbsp butter: it is not in your pantry");
     expect(new Set(said).size).toBe(reasons.length);
+  });
+});
+
+describe("a cart row shown before the server has it", () => {
+  const ROW = "0b0e7a52-6d3c-4d0a-9d55-0c3f1f6f2a11";
+  const by = { id: ROW, who: "Ana", at: "2027-01-04T10:00:00.000Z" };
+  const KETCHUP = ingredient("ketchup", "pantry", "volume");
+  const confirmed: ProductLookup = {
+    gtin: "00013000004664",
+    outcome: "found",
+    product: {
+      name: "Tomato ketchup",
+      brand: "Heinz",
+      quantity: "38 oz",
+      source: "open_food_facts",
+    },
+    ingredient: { ...KETCHUP, id: "7b7a3a0e-5d0c-4b53-8a51-3b5d0a4f9c21" },
+    package: { amount: 38, unit: "oz" },
+    confirmed: true,
+  };
+
+  it("is one package of a confirmed barcode, at the size the household confirmed", () => {
+    const change = scanChange(confirmed, by);
+    expect(change?.body).toEqual({ kind: "scan", id: ROW, gtin: "00013000004664", packages: 1 });
+    expect(change?.item).toMatchObject({
+      id: ROW,
+      ingredient: confirmed.ingredient,
+      product: "Heinz Tomato ketchup · 38 oz",
+      gtin: "00013000004664",
+      packages: 1,
+      amount: 38,
+      unit: "oz",
+      addedBy: "Ana",
+    });
+    // What is queued is exactly what the server and the screen expect.
+    expect(cartAddRequestSchema.safeParse(change?.body).success).toBe(true);
+    expect(cartItemSchema.safeParse(change?.item).success).toBe(true);
+  });
+
+  it("is not made for a barcode nobody in the household has confirmed", () => {
+    // A product database's word, or the model's, never puts anything in the cart.
+    expect(scanChange({ ...confirmed, confirmed: false }, by)).toBeNull();
+    expect(scanChange({ ...confirmed, package: null }, by)).toBeNull();
+    expect(scanChange({ ...confirmed, ingredient: null }, by)).toBeNull();
+  });
+
+  it("is an ingredient with the amount typed, under a store label when there is one", () => {
+    const eggs = { ...EGG, id: "3f0d0e6e-6a3e-4c2b-9c6e-2a1d5b7e8f90" };
+    const loose = ingredientChange(eggs, { amount: 6, unit: "each" }, null, by);
+    expect(loose.body).toEqual({
+      kind: "ingredient",
+      id: ROW,
+      ingredientId: eggs.id,
+      amount: 6,
+      unit: "each",
+      gtin: null,
+    });
+    expect(loose.item).toMatchObject({ id: ROW, ingredient: eggs, amount: 6, unit: "each" });
+    expect(cartAddRequestSchema.safeParse(loose.body).success).toBe(true);
+    expect(cartItemSchema.safeParse(loose.item).success).toBe(true);
+
+    const labelled = ingredientChange(eggs, { amount: 6, unit: "each" }, "02012345000004", by);
+    expect(labelled.body).toMatchObject({ gtin: "02012345000004" });
+    expect(labelled.item.gtin).toBe("02012345000004");
+  });
+
+  it("is a tick against a free-text extra, with no amount", () => {
+    const extraId = "5c1f2e3d-4b5a-4c6d-8e7f-9a0b1c2d3e4f";
+    const change = extraChange({ extraId, label: "paper towels", inCart: false }, by);
+    expect(change.body).toEqual({ kind: "extra", id: ROW, extraId });
+    expect(change.item).toMatchObject({ extraId, label: "paper towels", amount: null, unit: null });
+    expect(cartAddRequestSchema.safeParse(change.body).success).toBe(true);
+    expect(cartItemSchema.safeParse(change.item).success).toBe(true);
+  });
+});
+
+describe("the connection, in words", () => {
+  it("says nothing while the server can be reached", () => {
+    expect(connectionText(true, 0)).toBeNull();
+    expect(connectionText(true, 3)).toBeNull();
+  });
+
+  it("says what is waiting, and that it is safe, when it cannot", () => {
+    expect(connectionText(false, 0)).toBe("No connection. What you see may be out of date.");
+    expect(connectionText(false, 1)).toBe(
+      "No connection. 1 change is saved on this phone and will be sent when it is back.",
+    );
+    expect(connectionText(false, 3)).toBe(
+      "No connection. 3 changes are saved on this phone and will be sent when it is back.",
+    );
+  });
+
+  it("holds back finishing until everything has reached the server", () => {
+    expect(finishBlocker(true, 0)).toBeNull();
+    expect(finishBlocker(false, 0)).toBe("Finishing the trip needs a connection.");
+    expect(finishBlocker(false, 2)).toBe("Finishing the trip needs a connection.");
+    expect(finishBlocker(true, 2)).toBe("Sending 2 changes first…");
+  });
+
+  it("names a barcode kept for later as well as it can", () => {
+    expect(unresolvedTitle("00013000004664", null)).toBe("Barcode ending 4664");
+    expect(
+      unresolvedTitle("00013000004664", {
+        gtin: "00013000004664",
+        outcome: "not_found",
+        product: null,
+        ingredient: null,
+        package: null,
+        confirmed: false,
+      }),
+    ).toBe("New barcode");
   });
 });

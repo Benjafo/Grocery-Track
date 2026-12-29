@@ -1,10 +1,24 @@
 import type { ReactNode } from "react";
 import { NavLink } from "react-router";
+import { useReachable } from "../api/connection";
+import { connectionText } from "../shopping/shoppingView";
+import { useOutboxSync } from "../shopping/useShopping";
 
-/** The frame around every signed-in screen: the content, and the tabs along the bottom. */
+/**
+ * The frame around every signed-in screen: the content, and the tabs along the
+ * bottom. It also says so when the server cannot be reached, and keeps changes
+ * made in the shop on their way to it from whichever screen is open.
+ */
 export function AppShell({ children }: { children: ReactNode }) {
+  const reachable = useReachable();
+  const { waiting } = useOutboxSync();
+  const connection = connectionText(reachable, waiting);
   return (
     <div className="shell">
+      {/* Always present, so a screen reader hears it change. */}
+      <p className="connection" role="status" data-shown={connection !== null || undefined}>
+        {connection}
+      </p>
       <main className="shell-main">{children}</main>
       <nav className="tabs" aria-label="Main">
         <NavLink to="/pantry" className="tab">

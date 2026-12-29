@@ -1,5 +1,11 @@
 import { useEffect, useRef, useState } from "react";
-import { createScanFilter, createScanner, ScannerError, type Scanner } from "../scanner";
+import {
+  createScanFilter,
+  createScanner,
+  prepareScanner,
+  ScannerError,
+  type Scanner,
+} from "../scanner";
 
 interface ScanViewProps {
   /** Called once per barcode held up to the camera, with its 14-digit product number. */
@@ -36,6 +42,10 @@ export function ScanView({ onScan, paused }: ScanViewProps) {
 
   // Release the camera when the screen is left mid-scan.
   useEffect(() => () => scannerRef.current?.stop(), []);
+
+  // The decoder is fetched as the screen opens, not when the camera does: a
+  // shop is where the signal goes, and scanning must not depend on it.
+  useEffect(() => void prepareScanner(), []);
 
   async function start() {
     const video = videoRef.current;

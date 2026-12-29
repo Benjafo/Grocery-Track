@@ -3,6 +3,7 @@ import {
   normalizeGtin,
   productOverrideRequestSchema,
   roundAmount,
+  type ConfirmedProductsResponse,
   type ProductLookup,
 } from "@grocery-track/shared";
 import { eq } from "drizzle-orm";
@@ -54,6 +55,18 @@ export function registerProductRoutes(
     now,
   });
   const lookupLimiter = createAttemptLimiter(...(options.lookupsPerUser ?? [300, 60 * 60 * 1000]));
+
+  /**
+   * The barcodes this household has confirmed. The shopping screen keeps them on
+   * the phone, so a product scanned before still goes in the cart when there is
+   * no connection to ask over.
+   */
+  app.get("/api/products/confirmed", { preHandler: requireSession }, async (request) => {
+    const body: ConfirmedProductsResponse = {
+      products: await service.confirmed(authOf(request).householdId),
+    };
+    return body;
+  });
 
   /**
    * What a barcode is, for this household: its own answer if it has given one,

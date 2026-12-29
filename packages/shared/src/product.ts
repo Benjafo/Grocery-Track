@@ -54,6 +54,19 @@ export const productLookupSchema = z.object({
 });
 export type ProductLookup = z.infer<typeof productLookupSchema>;
 
+/** How many confirmed barcodes a phone is sent to keep for scanning with no connection. */
+export const CONFIRMED_PRODUCTS_MAX = 2000;
+
+/**
+ * Response body of `GET /api/products/confirmed`: the barcodes this household
+ * has confirmed, most recently confirmed first. Each is what a lookup of it
+ * would answer.
+ */
+export const confirmedProductsResponseSchema = z.object({
+  products: z.array(productLookupSchema),
+});
+export type ConfirmedProductsResponse = z.infer<typeof confirmedProductsResponseSchema>;
+
 export const PRODUCT_MAX_PACKAGE_AMOUNT = 100_000;
 
 /**

@@ -9,4 +9,5 @@ export * from "./period";
 export * from "./product";
 export * from "./recipe";
 export * from "./stock";
+export * from "./trip";
 export * from "./units";

@@ -112,6 +112,33 @@ a {
   max-width: 26rem;
 }
 
+/*
+ * Said just above the tabs on every signed-in screen while the server cannot be
+ * reached, and gone the moment it can. Plain ink on the shelf, marked with the
+ * warning colour: it is news, not an error, and nothing has been lost.
+ */
+.connection {
+  position: fixed;
+  inset: auto 0 calc(var(--tabs-height) + env(safe-area-inset-bottom)) 0;
+  z-index: 1;
+  margin: 0;
+  background: var(--shelf);
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+
+/* Empty, it stays in the page (so a change is announced) and takes no room. */
+.connection[data-shown] {
+  padding: 0.5rem 1rem;
+  border-top: 1px solid var(--line);
+  border-left: 6px solid var(--warn);
+}
+
+/* Room for the strip, so it never sits on the last row of a list. */
+.connection[data-shown] + .shell-main {
+  padding-bottom: calc(var(--tabs-height) + 6rem + env(safe-area-inset-bottom));
+}
+
 /* Signed-in screens: content above, tabs fixed along the bottom. */
 .shell-main {
   max-width: 34rem;
@@ -1016,6 +1043,11 @@ a.link-button {
 
 .confirmation-problem {
   color: var(--danger);
+}
+
+/* In the cart on this phone, not yet on the server: said in words, and in the warning colour. */
+.shelf-row[data-unsent] .shelf-alias {
+  color: var(--warn);
 }
 
 /* An empty box to tick, the size of the label that replaces it. */

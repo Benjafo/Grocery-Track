@@ -15,9 +15,10 @@ import {
   type FinishTripResponse,
   type Ingredient,
   type LineNotUsed,
+  type TripResponse,
   type Unit,
 } from "@grocery-track/shared";
-import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { authOf, requireSession } from "../auth/context";
@@ -38,6 +39,7 @@ import {
 import { ownedBy } from "../household/scope";
 import { parseOrReply } from "../http/validate";
 import { changePantry } from "../pantry/change";
+import { gatherPlan, periodSummaries } from "../periods/gather";
 import type { ProductService } from "../products/service";
 
 export interface ShoppingOptions {
@@ -129,7 +131,46 @@ export function registerShoppingRoutes(
     });
   }
 
-  /** What is in the cart on this trip. Polled by everyone shopping the period. */
+  /**
+   * The whole trip in one answer: the plan, the pantry rows it is set against,
+   * and the cart. The shopping screen polls this and works the list out itself
+   * with `tripReport`, the same function as the needs report, so it can keep the
+   * list right from what it holds while the phone has no connection.
+   */
+  app.get("/api/periods/:id/trip", { preHandler: requireSession }, async (request, reply) => {
+    const auth = authOf(request);
+    const params = parseOrReply(periodParams, request.params, reply);
+    if (!params) return reply;
+    const [period] = await periodSummaries(db, auth.householdId, params.id);
+    if (!period) return reply.code(404).send(NO_PERIOD);
+
+    const [plan, cart, stocked] = await Promise.all([
+      gatherPlan(db, auth.householdId, params.id),
+      cartOf(auth.householdId, params.id),
+      // Extras ticked on a trip since finished: out of the cart, and still ticked.
+      db
+        .select({ extraId: cartItems.extraId })
+        .from(cartItems)
+        .where(
+          and(
+            ownedBy(cartItems, auth.householdId),
+            eq(cartItems.periodId, params.id),
+            isNull(cartItems.removedAt),
+            isNotNull(cartItems.stockedAt),
+            isNotNull(cartItems.extraId),
+          ),
+        ),
+    ]);
+    const body: TripResponse = {
+      period,
+      plan,
+      cart,
+      stockedExtraIds: [...new Set(stocked.flatMap((row) => (row.extraId ? [row.extraId] : [])))],
+    };
+    return body;
+  });
+
+  /** What is in the cart on this trip. */
   app.get("/api/periods/:id/cart", { preHandler: requireSession }, async (request, reply) => {
     const auth = authOf(request);
     const params = parseOrReply(periodParams, request.params, reply);

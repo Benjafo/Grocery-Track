@@ -14,7 +14,11 @@ export default defineConfig(
     languageOptions: { globals: globals.browser },
   },
   {
-    files: ["apps/api/**/*.ts", "**/*.config.{js,ts}"],
+    files: ["apps/api/**/*.ts", "apps/web/pwa/*.ts", "**/*.config.{js,ts}"],
     languageOptions: { globals: globals.node },
+  },
+  {
+    files: ["apps/web/pwa/sw.js"],
+    languageOptions: { globals: globals.serviceworker },
   },
 );

@@ -25,7 +25,7 @@ Everything runs from one `docker-compose.yml`: `db` (Postgres), `api`, `web`. In
 
 ### Web (`apps/web`)
 - React + Vite + TypeScript, React Router, TanStack Query for server state.
-- PWA: service worker caches the app shell; installable to the home screen.
+- PWA: a web manifest and icons make it installable; a hand-written service worker (`apps/web/pwa/sw.js`, filled in at build time) keeps the app's own files on the phone and never touches `/api` (decision 67). It exists only in a production build.
 - Scanning sits behind one `Scanner` interface with two implementations: the browser's native `BarcodeDetector` where it exists, and a ZXing-based library as the fallback. Formats: UPC-A, UPC-E, EAN-13, EAN-8.
 - Camera access requires HTTPS, including during development on a phone.
 
@@ -37,7 +37,7 @@ Everything runs from one `docker-compose.yml`: `db` (Postgres), `api`, `web`. In
 ### Shared (`packages/shared`)
 - zod schemas and TypeScript types for every API payload.
 - Units: parsing, conversion, normalisation to base units.
-- The needs calculation as a pure function, used by the API for the report and by the web app to update the list instantly while offline.
+- The needs calculation as a pure function, used by the API for the report and by the web app (`tripReport`) to draw the shopping list from the trip and the cart as shown, with or without a connection.
 - GTIN utilities: check-digit validation, UPC-E expansion, normalisation to 14 digits, detection of store-internal variable-weight codes.
 
 ## Authentication and tenancy
@@ -121,11 +121,16 @@ The input figure for both calls includes the catalogue's reviewed names (decisio
 
 ## Offline behaviour: tolerate brief drops
 
-- The period's shopping list, the household's known barcodes and the ingredient names needed for search are cached on the device when shopping mode opens.
-- Scans and manual adds are written to a local **outbox** and applied to the on-screen list immediately using the shared needs calculation.
-- Each outbox entry carries a client-generated id. The API treats that id as an idempotency key, so replays after reconnect are safe.
-- A barcode that is unknown while offline is queued as "unresolved" and resolved when the connection returns.
-- Two shoppers stay in step by refetching the cart every few seconds while shopping mode is open. Cart rows are append-only, so there are no write conflicts.
+Built in M7. Only shopping mode works without a connection; every other screen needs the server.
+
+- **One answer holds the trip.** `GET /periods/:id/trip` returns the period, everything the needs calculation takes in, the cart, and the extras ticked on finished trips. The shopping screen asks for it every five seconds and works the list out itself with the shared `needs` (decision 57), so the list follows the cart with no connection, and two shoppers stay in step with one. Each answer is kept on the phone; a page opened with no connection starts from the last one and says what time it is from.
+- **The household's confirmed barcodes** (`GET /products/confirmed`, at most 2,000) are fetched and kept as shopping mode opens, with the barcode decoder (decision 68). A confirmed barcode scans straight into the cart with nothing asked of the server.
+- **Every cart change goes through an outbox** (`apps/web/src/shopping/outbox.ts`): shown at once, written to local storage, sent in order, and removed only when the server has answered for it (decision 60). The row id is made on the phone and the API treats it as an idempotency key (decision 50), so a change sent twice, or sent again after its answer was lost, is harmless. Cart rows are append-only, so there are no write conflicts.
+- **A barcode nobody in the household has confirmed** cannot go in the cart with no connection (decision 61). It is kept as "scanned with no connection" and sorted out when the connection returns.
+- **Connection state comes from the app's own requests** (decision 59), not from the browser, and is shown in a strip above the tabs with the number of changes waiting.
+- **Who is signed in is remembered on the phone** so the app can open with no connection (decision 64). The server still authorises every request.
+- **Finishing a trip and marking a recipe cooked need a connection** (decision 66). **Search needs one too** (decision 65): with none, a row is added by tapping it on the list.
+- **The service worker keeps only the app's files** (decision 67). What the household has is never in its cache; it is in local storage, under the person's and household's ids, and is removed at sign-out except for unsent changes (decision 62).
 
 ## API surface (v1)
 
@@ -138,7 +143,8 @@ The input figure for both calls includes the catalogue's reviewed names (decisio
 | Recipes | `POST /recipes/import`, `POST /recipes`, `GET /recipes`, `GET/PUT/DELETE /recipes/:id` |
 | Periods | `POST /periods`, `GET /periods`, `GET/PUT/DELETE /periods/:id`, `PUT/DELETE /periods/:id/recipes/:recipeId` (PUT plans the recipe or changes its servings, so a repeated tap is harmless), `POST /periods/:id/extras`, `PUT/DELETE /periods/:id/extras/:extraId` |
 | Report | `GET /periods/:id/needs` (includes what is in the cart and what remains) |
-| Shopping | `GET /products/:gtin`, `PUT /products/:gtin/override` (confirm a barcode), `GET /periods/:id/cart`, `POST /periods/:id/cart` (a scan, an ingredient with an amount, or a tick on a free-text extra; the row id comes from the client), `DELETE /periods/:id/cart/:itemId`, `POST /periods/:id/finish` |
+| Trip | `GET /periods/:id/trip` (the period, the inputs to the needs calculation, the cart and the extras already ticked off: what the shopping screen draws from) |
+| Shopping | `GET /products/:gtin`, `GET /products/confirmed` (the barcodes this household has confirmed, for the phone to keep), `PUT /products/:gtin/override` (confirm a barcode), `GET /periods/:id/cart`, `POST /periods/:id/cart` (a scan, an ingredient with an amount, or a tick on a free-text extra; the row id comes from the client), `DELETE /periods/:id/cart/:itemId`, `POST /periods/:id/finish` |
 | Cooking | `POST /periods/:id/recipes/:recipeId/cooked` |
 
 All routes are under `/api`. All except auth require a session.

@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- A shelf-edge label with a barcode on it: the app's yellow tag, on its navy ink. -->
+  <rect width="512" height="512" fill="#1b2440" />
+  <rect x="112" y="152" width="288" height="208" rx="16" fill="#ffd534" />
+  <g fill="#1b2440">
+    <rect x="152" y="192" width="20" height="128" />
+    <rect x="188" y="192" width="10" height="128" />
+    <rect x="214" y="192" width="28" height="128" />
+    <rect x="258" y="192" width="10" height="128" />
+    <rect x="284" y="192" width="20" height="128" />
+    <rect x="320" y="192" width="10" height="128" />
+    <rect x="344" y="192" width="16" height="128" />
+  </g>
+</svg>

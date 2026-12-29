@@ -6,6 +6,7 @@ import {
   convertToUnit,
   quantitySchema,
   roundAmount,
+  unitSchema,
   type ConversionFailure,
   type Quantity,
   type Unit,
@@ -204,6 +205,58 @@ export interface NeedsInput {
   /** Every ingredient the recipes, extras and pantry refer to. */
   ingredients: Ingredient[];
 }
+
+/** What a period asks for and what the pantry holds: everything `needs` reads but the cart. */
+export type NeedsPlan = Omit<NeedsInput, "cart" | "cartExtraIds">;
+
+// ---- The plan, sent to the web app ----
+//
+// The shopping screen works the report out itself, with this same function, so
+// the list can follow the cart while the phone has no connection. JSON has no
+// not-a-number: an amount the API could not read (see `stated` in the API) arrives
+// as null beside a unit. A stated amount and its unit are otherwise null together,
+// so that pairing is unambiguous, and it is turned back here.
+
+const unreadableRestored = <Row extends { amount: number | null; unit: Unit | null }>(
+  row: Row,
+): Row => (row.amount === null && row.unit !== null ? { ...row, amount: Number.NaN } : row);
+
+const needsLineSchema = z
+  .object({
+    rawText: z.string(),
+    ingredientId: z.string().nullable(),
+    amount: z.number().nullable(),
+    unit: unitSchema.nullable(),
+    optional: z.boolean(),
+  })
+  .transform(unreadableRestored);
+
+const needsExtraSchema = z
+  .object({
+    extraId: z.string(),
+    ingredientId: z.string().nullable(),
+    label: z.string().nullable(),
+    amount: z.number().nullable(),
+    unit: unitSchema.nullable(),
+  })
+  .transform(unreadableRestored);
+
+/** A `NeedsPlan` as the API sends it. Parsing gives back exactly what the API held. */
+export const needsPlanSchema = z.object({
+  recipes: z.array(
+    z.object({
+      recipeId: z.string(),
+      title: z.string(),
+      recipeServings: z.number().nullable(),
+      targetServings: z.number().nullable(),
+      cooked: z.boolean(),
+      lines: z.array(needsLineSchema),
+    }),
+  ),
+  extras: z.array(needsExtraSchema),
+  pantry: z.array(z.object({ ingredientId: z.string(), amount: z.number(), unit: unitSchema })),
+  ingredients: z.array(ingredientSchema),
+}) satisfies z.ZodType<NeedsPlan>;
 
 export interface NeedsOptions {
   /** Count optional recipe lines too. Off by default: they are listed apart. */

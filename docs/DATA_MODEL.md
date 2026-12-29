@@ -230,6 +230,21 @@ Besides the rows:
 
 An ingredient needed in no stated amount has `required` null and `unquantified` true (decision 40); any of it in the cart is enough. A staple with no pantry row is "assumed on hand" (decision 38). A cart amount that cannot be converted makes the row "check manually" like any other amount. An ingredient that is in the cart but not on the plan has no row: the cart screen lists it, and finishing the trip stocks it.
 
+The shopping screen does not ask for this report. It asks for the trip (`GET /api/periods/:id/trip`): the inputs above, less the cart, as `plan`; the cart as the rows the screen shows; and `stockedExtraIds`, the extras ticked on trips already finished. The phone adds its own unsent changes to the cart and calls the same function (`tripReport` in `packages/shared/src/trip.ts`, decision 57). An amount that could not be read is `NaN` in the calculation and `null` beside a unit in JSON; `needsPlanSchema` restores it (decision 58).
+
+## Kept on the phone
+
+Nothing here is in Postgres. It is the browser's local storage for the site, under the prefix `grocery-track:v1:`, and exists so that a shopping trip survives a lost connection (M7, decision 62). Each value is checked against its schema when read; one that does not fit is treated as absent.
+
+| Key | Holds | Removed |
+|---|---|---|
+| `me` | The `/api/me` answer for whoever last signed in here | At sign-out, or when the server says the session has ended |
+| `<user>.<household>:trip:<period>` | The last trip answer for the one period being shopped, and when it was fetched. Opening another period's shopping screen replaces it | At sign-out |
+| `<user>.<household>:confirmed` | The household's confirmed barcodes, as `GET /api/products/confirmed` gave them (at most 2,000, most recent first), plus any confirmed since | At sign-out |
+| `<user>.<household>:outbox` | Cart changes not yet answered by the server, in order; barcodes scanned with no connection; refusals not yet dismissed | Each entry when the server answers for it. Kept through sign-out, and sent only when the same person is signed in again (decision 63). Removed if the person joins another household |
+
+An outbox entry is either an add (the request body exactly as it will be sent, and the cart row as shown meanwhile) or a removal (the row's id and name). Both carry the period id and the cart row id, which is the idempotency key (decision 50).
+
 ## State changes
 
 | Event | Effect |

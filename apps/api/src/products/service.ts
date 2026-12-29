@@ -1,4 +1,5 @@
 import {
+  CONFIRMED_PRODUCTS_MAX,
   conversionFactsOf,
   convertToDimension,
   isStoreInternalCode,
@@ -9,7 +10,7 @@ import {
   type ProductLookup,
   type Quantity,
 } from "@grocery-track/shared";
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, desc, eq } from "drizzle-orm";
 import type { FastifyBaseLogger } from "fastify";
 import type { AuthContext } from "../auth/context";
 import { toIngredient } from "../catalogue/ingredient";
@@ -203,6 +204,37 @@ export function createProductService(db: Db, options: ProductServiceOptions) {
     };
   }
 
+  /**
+   * Every barcode the household has confirmed, most recently confirmed first:
+   * what a phone keeps so that a known product still scans with no connection.
+   * Each entry is what `lookup` would answer for it.
+   */
+  async function confirmed(householdId: string): Promise<ProductLookup[]> {
+    const rows = await db
+      .select({ override: productOverrides, ingredient: ingredients, product: products })
+      .from(productOverrides)
+      .innerJoin(ingredients, eq(ingredients.id, productOverrides.ingredientId))
+      .leftJoin(products, eq(products.gtin, productOverrides.gtin))
+      .where(ownedBy(productOverrides, householdId))
+      .orderBy(desc(productOverrides.confirmedAt), asc(productOverrides.gtin))
+      .limit(CONFIRMED_PRODUCTS_MAX);
+    return rows.flatMap((row) => {
+      const unit = unitSchema.safeParse(row.override.packageUnit);
+      // The same rule as `override`: an answer with an unreadable unit is no answer.
+      if (!unit.success) return [];
+      return [
+        {
+          gtin: row.override.gtin,
+          outcome: row.product ? ("found" as const) : ("not_found" as const),
+          product: row.product ? detailsOf(row.product) : null,
+          ingredient: toIngredient(row.ingredient),
+          package: { amount: row.override.packageAmount, unit: unit.data },
+          confirmed: true,
+        },
+      ];
+    });
+  }
+
   /** Everything known about a 14-digit product number, for this household. */
   async function lookup(
     auth: AuthContext,
@@ -259,7 +291,7 @@ export function createProductService(db: Db, options: ProductServiceOptions) {
     };
   }
 
-  return { lookup, override, productRow };
+  return { lookup, override, confirmed, productRow };
 }
 
 export type ProductService = ReturnType<typeof createProductService>;

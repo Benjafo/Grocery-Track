@@ -2,7 +2,7 @@
 
 A public web app for households to track pantry quantities, import the recipes they plan to cook in a shopping period, see what they have versus what they need, and scan barcodes in the store so the remaining-to-buy list updates live.
 
-**Status (2026-12-29): M0 (skeleton, scanner), M1 (accounts, households), M2 (units, ingredient catalogue), M3 (pantry, visual style), M4 (recipes), M5 (periods, needs report) and M6 (shopping mode) are built.** Next is M7 in `docs/ROADMAP.md`. Four boxes wait on the owner: M0 (rescan real packages on a phone), M3 (try entering a pantry on a phone; the same goes for planning a week, M5), M4, whose box stays unticked until ten real recipes have been imported with a Claude API key set, and M6, which needs a real shopping trip of 20 or more items. **No key is configured, so the real model has never been called**, by the recipe reader or the product mapper; see M4 and M6 in the roadmap before touching either.
+**Status (2026-12-29): M0 (skeleton, scanner), M1 (accounts, households), M2 (units, ingredient catalogue), M3 (pantry, visual style), M4 (recipes), M5 (periods, needs report), M6 (shopping mode) and M7 (offline tolerance, PWA) are built.** Next is M8 in `docs/ROADMAP.md`. Five boxes wait on the owner: M0 (rescan real packages on a phone), M3 (try entering a pantry on a phone; the same goes for planning a week, M5), M4, whose box stays unticked until ten real recipes have been imported with a Claude API key set, M6, which needs a real shopping trip of 20 or more items, and M7, which needs two minutes of airplane mode mid-trip on a phone. The service worker has run only on this computer: a phone will not accept one from the development server's self-signed certificate, so that part waits for hosting (M8). **No key is configured, so the real model has never been called**, by the recipe reader or the product mapper; see M4 and M6 in the roadmap before touching either.
 
 ## Read before working
 
@@ -25,7 +25,7 @@ A public web app for households to track pantry quantities, import the recipes t
 ## Layout
 
 ```
-apps/web          React client (Vite). Scanner code is in src/scanner
+apps/web          React client (Vite). Scanner code is in src/scanner; the service worker and its build step are in pwa/
 apps/api          Fastify server. Drizzle schema in src/db, SQL migrations in drizzle/
 packages/shared   Types, zod schemas, units, needs calculation (pure functions)
 docs/             Planning docs listed above
@@ -65,7 +65,7 @@ Run one workspace's tests with `npm test -w @grocery-track/api` (or `web`, `shar
 
 These are the standard ports, by the owner's choice. Another project on the owner's machine (`leviiio`) also uses port 3000; the owner has said its containers may be stopped when they conflict. All three host ports can be overridden; see `.env.example`.
 
-After changing any `package.json`, rebuild the image: dependencies live inside it, and only source folders are mounted.
+After changing any `package.json`, rebuild the image: dependencies live inside it, and only source folders are mounted. The same goes for `apps/web/vite.config.ts` and `apps/web/pwa`, which are not mounted either (`npm run dev` rebuilds).
 
 ## Environment notes
 
@@ -88,6 +88,25 @@ After changing any `package.json`, rebuild the image: dependencies live inside i
 - Raw decoder reads are never trusted directly. Pass them through `createScanFilter` (three agreeing reads, compared as GTINs) and act only on the `accepted` outcome. Store and compare product numbers only in the 14-digit form from `normalizeGtin`.
 - `/scan-test` and the API's `/api/dev/scan-log` routes are throwaway M0 tooling. The dev routes are not registered when `NODE_ENV=production`.
 
+## Offline and PWA (M7)
+
+- **Only shopping mode works without a connection** (decision 5: tolerate brief drops). Do not add a second offline path for another screen without a decision.
+- **The shopping screen draws from one answer:** `GET /api/periods/:id/trip` (`apps/api/src/shopping/routes.ts`; the inputs are gathered by `gatherPlan` in `periods/gather.ts`, which `/needs` uses too). The phone works the list out with `tripReport` from `packages/shared/src/trip.ts`, which calls the real `needs` (rule 2). Change what `needs` takes in and `needsPlanSchema` must carry it; the API test "the trip in one answer" holds the phone's list equal to `/needs`.
+- **An unreadable amount is `NaN` in the calculation and `null` beside a unit over JSON** (decision 58). `needsPlanSchema` restores it. Do not "tidy" that into a plain nullable number: the row would stop being "check manually" on the phone (rule 3).
+- **Every cart change goes through the outbox** (`apps/web/src/shopping/outbox.ts`, pure and tested; wired to React in `shopping/useShopping.ts` as `useCartActions`). Do not post to the cart from a component. A change is shown at once from a row built by `scanChange`, `ingredientChange` or `extraChange` in `shoppingView.ts`, and leaves the outbox only when the server has answered (decision 60). The server's side of the bargain is decision 50: a repeated add or removal changes nothing. Keep it that way for any new cart route.
+- **An outbox sends only while its owner is signed in** (`canSend`, decision 63).
+- **Reached or not** is decided in one place, `request` in `apps/web/src/api/client.ts`: no answer, a timeout, 502/503/504, or a non-JSON success or server error is `ApiError` with status 0 (`isUnreachable`), and reports to `api/connection.ts`. The API must therefore keep answering in JSON, or with 204 and no body. Read the state with `useReachable()`; do not read `navigator.onLine`.
+- **Requests made while shopping carry `timeoutMs`**, because a weak signal hangs more often than it fails. A request with no limit can leave a screen waiting for ever.
+- **The QueryClient uses `networkMode: "always"`** (`main.tsx`): a request is made or fails plainly, never held back and sent later by surprise. What must survive a lost connection goes through the outbox.
+- **What the phone keeps** is in `apps/web/src/offline/storage.ts` (`STORED`, `readStored`, `forgetPerson`) and listed in `docs/DATA_MODEL.md`. Read it back only through `readStored` with a schema. Add a new key under the person's prefix so sign-out removes it (decision 62).
+- **Who is signed in:** `useSignedIn()` for screens and hooks that must work with no connection (it falls back to the person remembered on the phone, decision 64); `useMe()` when only the server's word will do. Neither replaces the server's own check.
+- **A scan with no connection** goes in the cart only from the household's confirmed barcodes (`useConfirmedProducts`, `useProductLookup`); anything else is kept with `scanLater` and sorted out on reconnect (decision 61). Do not add a path that guesses.
+- **Finish and cooked need a connection** and, for finish, an empty outbox (`finishBlocker`, decision 66).
+- **The service worker** is `apps/web/pwa/sw.js`, plain JavaScript, filled in by `pwa/plugin.ts` at the end of `vite build` with the list of files actually built. It never answers for or stores `/api` (decision 67); `pwa/sw.test.ts` runs it against stand-ins and checks that. It is registered only in a production build (`src/pwa/register.ts`). Do not add `skipWaiting`.
+- **Trying the production build:** `npm run build -w @grocery-track/web`, then `DEV_HTTPS=0 npx vite preview` in `apps/web` and open `http://localhost:4173` (plain localhost is an origin a browser trusts for a service worker; the self-signed certificate is not).
+- **Icons** are `apps/web/public/icon.svg` and three PNGs rasterised from it (192, 512, and 180 for iOS). Change the SVG and the PNGs must be made again.
+- **The barcode decoder is fetched when the shopping screen opens** (`prepareScanner`, called by `ScanView`), not when the camera does (decision 68).
+
 ## Shopping mode (M6)
 
 - **A scan is a suggestion until the household confirms it.** `GET /api/products/:gtin` suggests; `PUT /api/products/:gtin/override` is the confirmation; the cart answers 409 (`CART_UNCONFIRMED`) to a scan with no override (decision 44). Do not add a path that puts a scanned product in the cart on a product database's or the model's word alone.
@@ -99,7 +118,7 @@ After changing any `package.json`, rebuild the image: dependencies live inside i
 - **A relative change to the pantry goes through `changePantry`** in `apps/api/src/pantry/change.ts` (adjust, finish, cooked), inside a transaction; it locks the row and uses `pantryAfterChange` from `packages/shared/src/stock.ts` for the sum (decision 53). `totalsByIngredient` and `recipeUse` there work out what a trip adds and a recipe takes (rule 2). When changing several ingredients in one transaction, go in ingredient id order.
 - **Finishing and cooking report what they could not do** (`notStocked`, `notUsed` with a reason) and never guess (rule 3). Neither can be undone; both screens say so before acting.
 - **Tests:** `createHarness({ products: { sources, mapper } })` takes stand-ins (the defaults are no sources and no mapper). `apps/api/test/kitchen.ts` builds recipes, a pantry and a period for a test in a few lines.
-- **Web:** the screen is `apps/web/src/pages/PeriodShop.tsx` (`/periods/:id/shop`); the camera is `shopping/ScanView.tsx`, the one panel for confirming, adding by hand and store labels is `shopping/CartPanel.tsx` (it reads its amount with the pantry's `readAmountEntry` and `unitChoices`, as `AmountPanel` does), hooks are in `shopping/useShopping.ts`, and wording and layout are in `shopping/shoppingView.ts`, with tests. The list and the cart are asked for again every five seconds (`LIVE_REFETCH_MS`). Choosing an ingredient in a panel is `components/IngredientPicker.tsx`.
+- **Web:** the screen is `apps/web/src/pages/PeriodShop.tsx` (`/periods/:id/shop`); the camera is `shopping/ScanView.tsx`, the one panel for confirming, adding by hand and store labels is `shopping/CartPanel.tsx` (it reads its amount with the pantry's `readAmountEntry` and `unitChoices`, as `AmountPanel` does), hooks are in `shopping/useShopping.ts`, and wording and layout are in `shopping/shoppingView.ts`, with tests. The trip (list and cart in one answer, M7) is asked for again every five seconds (`LIVE_REFETCH_MS`). Choosing an ingredient in a panel is `components/IngredientPicker.tsx`.
 - **On the shopping list**, the yellow tag is what is left to get, not the whole amount to buy; a ticked extra is a `.mark-ok` "Got it"; a check-manually row never gets a verdict (decision 54).
 - `/scan-test` still exists as M0 tooling; its product lookup now needs a signed-in session.
 

@@ -33,16 +33,14 @@ export function usePeriod(id: string) {
 
 /**
  * The needs report. It depends on the pantry, the recipes and the cart as well as
- * the plan, so it is fetched afresh every time it is opened. With `live`, it is
- * also fetched every few seconds while the screen is in front.
+ * the plan, so it is fetched afresh every time it is opened.
  */
-export function usePeriodNeeds(id: string, options: { live?: boolean } = {}) {
+export function usePeriodNeeds(id: string) {
   return useQuery({
     queryKey: needsKey(id),
     queryFn: () => api.get(`/api/periods/${id}/needs`, periodNeedsResponseSchema),
     staleTime: 0,
     refetchOnMount: "always",
-    refetchInterval: options.live ? LIVE_REFETCH_MS : false,
   });
 }
 

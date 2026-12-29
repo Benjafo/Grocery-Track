@@ -1,0 +1,16 @@
+{
+  "name": "Grocery Track",
+  "short_name": "Groceries",
+  "description": "What is in the pantry, what the week's recipes need, and what is left to buy.",
+  "id": "/",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f2f4f1",
+  "theme_color": "#1b2440",
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

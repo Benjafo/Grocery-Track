@@ -5,10 +5,13 @@ import {
   cartResponseSchema,
   cookedResponseSchema,
   finishTripResponseSchema,
+  tripReport,
+  tripResponseSchema,
   type CartItem,
   type CookedResponse,
   type FinishTripResponse,
   type Period,
+  type TripResponse,
 } from "@grocery-track/shared";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -359,6 +362,168 @@ describe("the cart", () => {
   });
 });
 
+describe("the trip in one answer", () => {
+  async function tripOf(user: TestUser, periodId = period.id): Promise<TripResponse> {
+    const res = await h.get(`/api/periods/${periodId}/trip`, user.cookies);
+    expect(res.statusCode, res.body).toBe(200);
+    return tripResponseSchema.parse(res.json());
+  }
+  /** The list as a phone works it out from the trip, with the shared calculation. */
+  const worked = (trip: TripResponse) => tripReport(trip.plan, trip.cart, trip.stockedExtraIds);
+
+  /** Pancakes, a recipe with a line that cannot be compared, two extras, a pantry. */
+  async function planWeek() {
+    await planPancakes();
+    const greens = await k.saveRecipe(ana, "Greens", 2, [
+      ["spinach", 2, "cup"],
+      ["spinach", 100, "g"],
+    ]);
+    await k.plan(ana, period.id, greens.id);
+    const { id: eggId } = await k.ingredient(ana, "egg");
+    await k.addExtra(ana, period.id, { ingredientId: eggId, amount: 6, unit: "each" });
+    const towels = await k.addExtra(ana, period.id, { label: "paper towels" });
+    await k.stock(ana, "egg", 4, "each");
+    await k.stock(ana, "milk", 1, "gallon");
+    return { towels };
+  }
+
+  it("holds the period, the plan and an empty cart before anything is added", async () => {
+    await planWeek();
+    const trip = await tripOf(ana);
+    expect(trip.period).toMatchObject({ id: period.id, status: "planning", recipeCount: 2 });
+    expect(trip.cart).toEqual([]);
+    expect(trip.stockedExtraIds).toEqual([]);
+    expect(trip.plan.recipes.map((recipe) => recipe.title)).toEqual(["Pancakes", "Greens"]);
+    expect(trip.plan.pantry).toHaveLength(2);
+    expect(worked(trip)).toEqual(await k.needsOf(ana, period.id));
+  });
+
+  it("lets a phone work out the same list as the server, with things in the cart", async () => {
+    const { towels } = await planWeek();
+    await addIngredient(ana, "egg", 3, "each");
+    await addIngredient(ana, "all-purpose flour", 5, "lb");
+    await addIngredient(ana, "spinach", 0.5, "lb");
+    // Something nobody planned for is in the cart all the same.
+    await addIngredient(ana, "banana", 6, "each");
+    await add(ana, period.id, { kind: "extra", extraId: towels });
+
+    const trip = await tripOf(ana);
+    expect(trip.cart).toEqual(await cartOf(ana));
+    const report = worked(trip);
+    expect(report).toEqual(await k.needsOf(ana, period.id));
+    // 2 + 6 needed, 4 on hand, 4 to buy, 3 in the cart.
+    expect(tripByName(report).egg).toEqual(["4 each", "3 each", "1 each", true]);
+    expect(report.rows.find((row) => row.ingredient.name === "spinach")?.status).toBe(
+      "check_manually",
+    );
+    expect(report.otherItems).toEqual([{ extraId: towels, label: "paper towels", inCart: true }]);
+  });
+
+  it("still agrees once the trip is finished: the extra stays ticked, the cart is empty", async () => {
+    const { towels } = await planWeek();
+    await addIngredient(ana, "egg", 3, "each");
+    await add(ana, period.id, { kind: "extra", extraId: towels });
+    await finish(ana);
+
+    const trip = await tripOf(ana);
+    expect(trip.period.status).toBe("done");
+    expect(trip.cart).toEqual([]);
+    expect(trip.stockedExtraIds).toEqual([towels]);
+    const report = worked(trip);
+    expect(report).toEqual(await k.needsOf(ana, period.id));
+    expect(report.otherItems[0]?.inCart).toBe(true);
+    // The eggs bought are in the pantry now: 7 on hand of 8 needed.
+    expect(tripByName(report).egg).toEqual(["1 each", "0 each", "1 each", true]);
+  });
+
+  it("leaves out what was taken back out, including an unticked extra", async () => {
+    const { towels } = await planWeek();
+    await addIngredient(ana, "egg", 3, "each");
+    await add(ana, period.id, { kind: "extra", extraId: towels });
+    for (const item of await cartOf(ana)) await remove(ana, period.id, item.id);
+
+    const trip = await tripOf(ana);
+    expect(trip.cart).toEqual([]);
+    expect(trip.stockedExtraIds).toEqual([]);
+    expect(worked(trip)).toEqual(await k.needsOf(ana, period.id));
+  });
+
+  it("answers 404 for a period that does not exist and 400 for a malformed id", async () => {
+    expect((await h.get(`/api/periods/${randomUUID()}/trip`, ana.cookies)).statusCode).toBe(404);
+    expect((await h.get("/api/periods/not-an-id/trip", ana.cookies)).statusCode).toBe(400);
+  });
+
+  it("is not shown to another household", async () => {
+    await planWeek();
+    await addIngredient(ana, "egg", 3, "each");
+    const ben = await h.createUser("ben@example.com", "Ben");
+    const res = await h.get(`/api/periods/${period.id}/trip`, ben.cookies);
+    expect(res.statusCode).toBe(404);
+    expect(res.body).not.toContain("Pancakes");
+    expect(res.body).not.toContain("egg");
+  });
+});
+
+describe("a request sent again after the connection came back", () => {
+  it("adds nothing when the row is already in the cart, and answers with the cart", async () => {
+    const egg = await k.ingredient(ana, "egg");
+    const body = {
+      id: randomUUID(),
+      kind: "ingredient",
+      ingredientId: egg.id,
+      amount: 12,
+      unit: "each",
+    };
+    const first = await h.post(`/api/periods/${period.id}/cart`, body, ana.cookies);
+    const again = await h.post(`/api/periods/${period.id}/cart`, body, ana.cookies);
+    expect([first.statusCode, again.statusCode]).toEqual([201, 200]);
+    expect(cartResponseSchema.parse(again.json()).items).toHaveLength(1);
+    expect(await cartLines(ana)).toEqual(["egg 12 each"]);
+  });
+
+  it("does not put a row back that was taken out in between", async () => {
+    const egg = await k.ingredient(ana, "egg");
+    const body = {
+      id: randomUUID(),
+      kind: "ingredient",
+      ingredientId: egg.id,
+      amount: 12,
+      unit: "each",
+    };
+    await h.post(`/api/periods/${period.id}/cart`, body, ana.cookies);
+    await remove(ana, period.id, body.id);
+    const again = await h.post(`/api/periods/${period.id}/cart`, body, ana.cookies);
+    expect(again.statusCode).toBe(200);
+    expect(await cartLines(ana)).toEqual([]);
+  });
+
+  it("does not stock a row twice when it is sent again after the trip was finished", async () => {
+    const egg = await k.ingredient(ana, "egg");
+    const body = {
+      id: randomUUID(),
+      kind: "ingredient",
+      ingredientId: egg.id,
+      amount: 12,
+      unit: "each",
+    };
+    await h.post(`/api/periods/${period.id}/cart`, body, ana.cookies);
+    await finish(ana);
+    const again = await h.post(`/api/periods/${period.id}/cart`, body, ana.cookies);
+    expect(again.statusCode).toBe(200);
+    expect(await cartLines(ana)).toEqual([]);
+    await finish(ana);
+    expect(await k.pantryOf(ana)).toEqual({ egg: "12 each" });
+  });
+
+  it("takes a removal a second time without complaint", async () => {
+    await addIngredient(ana, "egg", 12, "each");
+    const [item] = await cartOf(ana);
+    expect((await remove(ana, period.id, item!.id)).statusCode).toBe(204);
+    expect((await remove(ana, period.id, item!.id)).statusCode).toBe(204);
+    expect(await cartLines(ana)).toEqual([]);
+  });
+});
+
 describe("finishing the trip", () => {
   it("moves the cart into the pantry, in the pantry's own units, and the period is done", async () => {
     await planPancakes();
@@ -639,13 +804,14 @@ describe("household isolation", () => {
     const anonymous = { ...ana, cookies: {} };
     const recipeId = randomUUID();
     const responses = await Promise.all([
+      h.get(`/api/periods/${period.id}/trip`),
       h.get(`/api/periods/${period.id}/cart`),
       add(anonymous, period.id, { kind: "extra", extraId: randomUUID() }),
       remove(anonymous, period.id, randomUUID()),
       h.post(`/api/periods/${period.id}/finish`),
       cook(anonymous, period.id, recipeId),
     ]);
-    expect(responses.map((res) => res.statusCode)).toEqual([401, 401, 401, 401, 401]);
+    expect(responses.map((res) => res.statusCode)).toEqual([401, 401, 401, 401, 401, 401]);
   });
 
   it("does not let another household read, add to, empty or finish a cart", async () => {

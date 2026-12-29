@@ -3,6 +3,7 @@ import {
   formatQuantity,
   productLabel,
   usableUnits,
+  type CartAddRequest,
   type CartItem,
   type CookedResponse,
   type FinishTripResponse,
@@ -53,6 +54,112 @@ export function layoutTrip(report: NeedsReport): TripLayout {
 
 const things = (count: number, one: string, many = `${one}s`) =>
   `${count} ${count === 1 ? one : many}`;
+
+// ---- A cart row as it is shown before the server has confirmed it ----
+//
+// A change to the cart is shown at once and sent afterwards (see outbox.ts), so
+// the row on screen is made here first, from what the phone already knows. It is
+// replaced by the server's own copy as soon as that arrives.
+
+/** A change to the cart: what is sent, and the row shown meanwhile. */
+export interface CartChange {
+  body: CartAddRequest;
+  item: CartItem;
+}
+
+/** Who is adding, and when: the same for every kind of row. */
+export interface AddedBy {
+  /** The row's id, made on the phone. */
+  id: string;
+  /** The display name of the person shopping. */
+  who: string | null;
+  /** Now, as an ISO time. */
+  at: string;
+}
+
+const rowBase = (by: AddedBy) => ({
+  id: by.id,
+  ingredient: null,
+  extraId: null,
+  label: null,
+  product: null,
+  gtin: null,
+  packages: 1,
+  amount: null,
+  unit: null,
+  addedBy: by.who,
+  addedAt: by.at,
+});
+
+/**
+ * One package of a barcode the household has confirmed. The amount is the
+ * package size as confirmed, which is what the server will work out too. Null
+ * when the lookup is not a confirmed one with an ingredient and a size.
+ */
+export function scanChange(lookup: ProductLookup, by: AddedBy): CartChange | null {
+  if (!lookup.confirmed || !lookup.ingredient || !lookup.package) return null;
+  return {
+    body: { kind: "scan", id: by.id, gtin: lookup.gtin, packages: 1 },
+    item: {
+      ...rowBase(by),
+      ingredient: lookup.ingredient,
+      product: lookup.product ? productLabel(lookup.product) : null,
+      gtin: lookup.gtin,
+      ...lookup.package,
+    },
+  };
+}
+
+/** An ingredient with a typed amount, optionally under a store's own label. */
+export function ingredientChange(
+  ingredient: Ingredient,
+  quantity: Quantity,
+  gtin: string | null,
+  by: AddedBy,
+): CartChange {
+  return {
+    body: { kind: "ingredient", id: by.id, ingredientId: ingredient.id, ...quantity, gtin },
+    item: { ...rowBase(by), ingredient, gtin, ...quantity },
+  };
+}
+
+/** A tick against a free-text extra. */
+export function extraChange(other: OtherItem, by: AddedBy): CartChange {
+  return {
+    body: { kind: "extra", id: by.id, extraId: other.extraId },
+    item: { ...rowBase(by), extraId: other.extraId, label: other.label },
+  };
+}
+
+// ---- The connection, in words ----
+
+/** "3 changes": what is waiting to be sent, counted. */
+const changes = (count: number) => things(count, "change");
+
+/**
+ * The strip shown while the server cannot be reached. Null when it can: there
+ * is nothing to say.
+ */
+export function connectionText(reachable: boolean, waiting: number): string | null {
+  if (reachable) return null;
+  if (waiting === 0) return "No connection. What you see may be out of date.";
+  return (
+    `No connection. ${changes(waiting)} ${waiting === 1 ? "is" : "are"} saved on this phone ` +
+    `and will be sent when it is back.`
+  );
+}
+
+/** Why the trip cannot be finished just now, or null when it can. */
+export function finishBlocker(reachable: boolean, waiting: number): string | null {
+  if (!reachable) return "Finishing the trip needs a connection.";
+  if (waiting > 0) return `Sending ${changes(waiting)} first…`;
+  return null;
+}
+
+/** A barcode scanned with no connection, named as well as the phone can. */
+export function unresolvedTitle(gtin: string, lookup: ProductLookup | null): string {
+  return lookup ? lookupTitle(lookup) : `Barcode ending ${gtin.slice(-4)}`;
+}
 
 /** "4 left to get, 3 in the cart", with what needs checking when there is any. */
 export function tripSummary(report: NeedsReport, cartCount: number): string {

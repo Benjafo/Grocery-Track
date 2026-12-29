@@ -3,6 +3,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router";
+import { api } from "./api/client";
+import { watchConnection } from "./api/connection";
 import { RequireAuth } from "./components/RequireAuth";
 import { AcceptInvite } from "./pages/AcceptInvite";
 import { DevEmails } from "./pages/DevEmails";
@@ -22,14 +24,27 @@ import { ResetPassword } from "./pages/ResetPassword";
 import { ScanTest } from "./pages/ScanTest";
 import { Signup } from "./pages/Signup";
 import { VerifyEmail } from "./pages/VerifyEmail";
+import { registerServiceWorker } from "./pwa/register";
 import "./styles.css";
 
 const root = document.getElementById("root");
 if (!root) throw new Error("Missing #root element");
 
 const queryClient = new QueryClient({
-  defaultOptions: { queries: { refetchOnWindowFocus: false } },
+  defaultOptions: {
+    // "always": a request is made whatever the browser believes about the
+    // network, and fails plainly if it cannot be. The default would hold it back
+    // and send it by surprise later; what must survive a lost connection goes
+    // through the outbox instead, which is written for that.
+    queries: { refetchOnWindowFocus: false, networkMode: "always" },
+    mutations: { networkMode: "always" },
+  },
 });
+
+// Whether the server can be reached is learnt from real requests; while it
+// cannot, a small one is made every few seconds to notice when it can again.
+watchConnection(() => api.probe());
+registerServiceWorker();
 
 createRoot(root).render(
   <StrictMode>

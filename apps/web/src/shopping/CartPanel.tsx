@@ -1,25 +1,34 @@
 import type { CartItem, Ingredient, ProductLookup, Quantity, Unit } from "@grocery-track/shared";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
-import { errorMessage } from "../api/client";
+import { errorMessage, isUnreachable } from "../api/client";
+import { useReachable } from "../api/connection";
 import { IngredientPicker } from "../components/IngredientPicker";
 import { Panel } from "../components/Panel";
 import { readAmountEntry, unitChoiceLabel, unitChoices } from "../pantry/pantryView";
 import { amountForEditing } from "../recipes/recipeView";
-import { amountStart, lookupNote, lookupTitle } from "./shoppingView";
-import { useAddToCart, useConfirmProduct } from "./useShopping";
+import { amountStart, ingredientChange, lookupNote, lookupTitle, scanChange } from "./shoppingView";
+import { useCartActions, useConfirmProduct } from "./useShopping";
 
 /** What the panel is adding. */
 export type CartTarget =
   /** Something picked from the list, or searched for: an ingredient and an amount. */
   | { kind: "manual"; ingredient: Ingredient | null; suggested: Quantity | null }
-  /** A scanned barcode this household has not confirmed yet. */
-  | { kind: "barcode"; lookup: ProductLookup };
+  /**
+   * A scanned barcode this household has not confirmed yet. `rowId` is given
+   * when the scan was kept from a time with no connection: the cart row takes
+   * that id, so sorting it out twice still adds it once.
+   */
+  | { kind: "barcode"; lookup: ProductLookup; rowId?: string };
 
 interface CartPanelProps {
   periodId: string;
   target: CartTarget;
-  /** Called with the row that was added, or with null when dismissed. */
-  onClose: (added: CartItem | null) => void;
+  /**
+   * Called with the row that was added, or with null when dismissed. `lost` is
+   * set when a barcode could not be confirmed because the server was out of
+   * reach: the scan should be kept for later, not thrown away.
+   */
+  onClose: (added: CartItem | null, lost?: "unreachable") => void;
 }
 
 /**
@@ -31,9 +40,10 @@ interface CartPanelProps {
 export function CartPanel({ periodId, target, onClose }: CartPanelProps) {
   const amountRef = useRef<HTMLInputElement>(null);
   const errorId = useId();
-  const add = useAddToCart(periodId);
+  const actions = useCartActions(periodId);
   const confirm = useConfirmProduct();
-  const busy = add.isPending || confirm.isPending;
+  const reachable = useReachable();
+  const busy = confirm.isPending;
 
   const lookup = target.kind === "barcode" ? target.lookup : null;
   /** A store's own label is added once, by amount; nothing about it is remembered. */
@@ -92,27 +102,25 @@ export function CartPanel({ periodId, target, onClose }: CartPanelProps) {
     if (entry.quantity.amount === 0) return setProblem("Enter an amount above zero.");
     setProblem(null);
 
-    const id = crypto.randomUUID();
-    try {
-      if (lookup && remembered) {
-        await confirm.mutateAsync({
-          gtin: lookup.gtin,
-          body: { ingredientId: ingredient.id, ...entry.quantity },
-        });
-      }
-      const cart = await add.mutateAsync(
-        lookup && remembered
-          ? { kind: "scan", id, gtin: lookup.gtin }
-          : {
-              kind: "ingredient",
-              id,
-              ingredientId: ingredient.id,
-              ...entry.quantity,
-              gtin: lookup?.gtin ?? null,
-            },
+    const by = actions.by(target.kind === "barcode" ? target.rowId : undefined);
+    if (!lookup || !remembered) {
+      // Shown at once and sent when it can be: nothing here waits on the server.
+      return onClose(
+        actions.add(ingredientChange(ingredient, entry.quantity, lookup?.gtin ?? null, by)),
       );
-      onClose(cart.items.find((item) => item.id === id) ?? null);
+    }
+    // Remembering a barcode is the household's own answer, so the server must
+    // have it before a scan of that barcode can count (decision 44).
+    try {
+      const confirmed = await confirm.mutateAsync({
+        gtin: lookup.gtin,
+        body: { ingredientId: ingredient.id, ...entry.quantity },
+      });
+      const change = scanChange(confirmed, by);
+      if (!change) return setProblem("Something went wrong. Please try again.");
+      onClose(actions.add(change));
     } catch (error) {
+      if (isUnreachable(error)) return onClose(null, "unreachable");
       setProblem(errorMessage(error));
     }
   }
@@ -133,9 +141,11 @@ export function CartPanel({ periodId, target, onClose }: CartPanelProps) {
         <IngredientPicker
           prompt={lookup ? "Which ingredient is this?" : "What are you getting? Bananas, milk…"}
           hint={
-            lookup
-              ? "Search for the ingredient your recipes would call this."
-              : "For loose produce and anything without a barcode."
+            !reachable
+              ? "Searching needs a connection. Without one, close this and tap the item on your list."
+              : lookup
+                ? "Search for the ingredient your recipes would call this."
+                : "For loose produce and anything without a barcode."
           }
           onPick={pick}
         />

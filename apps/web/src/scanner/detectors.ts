@@ -44,12 +44,17 @@ export async function createNativeDetector(): Promise<Detector> {
   return new Native({ formats });
 }
 
+let wasmDecoder: Promise<() => Detector> | null = null;
+
 /**
- * Loads the ZXing WebAssembly build. Imported on demand so browsers that use the
- * native engine never download it. The .wasm file is served from this app, not a CDN.
+ * Loads the ZXing WebAssembly build, once. Imported on demand so browsers that
+ * use the native engine never download it. The .wasm file is served from this
+ * app, not a CDN. Once loaded it stays loaded for the life of the page, so the
+ * camera can be opened again with no connection; a failed load is forgotten, so
+ * the next attempt starts afresh.
  */
-export async function createWasmDetector(): Promise<Detector> {
-  try {
+export function loadWasmDecoder(): Promise<() => Detector> {
+  wasmDecoder ??= (async () => {
     const [{ BarcodeDetector, prepareZXingModule }, { default: wasmUrl }] = await Promise.all([
       import("barcode-detector/ponyfill"),
       import("zxing-wasm/reader/zxing_reader.wasm?url"),
@@ -63,7 +68,17 @@ export async function createWasmDetector(): Promise<Detector> {
       },
       fireImmediately: true,
     });
-    return new BarcodeDetector({ formats: [...RETAIL_FORMATS] });
+    return () => new BarcodeDetector({ formats: [...RETAIL_FORMATS] });
+  })().catch((cause: unknown) => {
+    wasmDecoder = null;
+    throw cause;
+  });
+  return wasmDecoder;
+}
+
+export async function createWasmDetector(): Promise<Detector> {
+  try {
+    return (await loadWasmDecoder())();
   } catch (cause) {
     throw new ScannerError("engine-failed", "The barcode decoder could not be loaded.", { cause });
   }

@@ -1,4 +1,9 @@
-import { productLookupSchema, type ProductLookup, type Quantity } from "@grocery-track/shared";
+import {
+  confirmedProductsResponseSchema,
+  productLookupSchema,
+  type ProductLookup,
+  type Quantity,
+} from "@grocery-track/shared";
 import { eq } from "drizzle-orm";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createHarness, DAY, MINUTE, type Harness, type TestUser } from "../../test/harness";
@@ -428,10 +433,63 @@ describe("a household's own answer", () => {
   });
 });
 
+describe("the barcodes a household has confirmed", () => {
+  async function confirmedOf(user: TestUser): Promise<ProductLookup[]> {
+    const res = await h.get("/api/products/confirmed", user.cookies);
+    expect(res.statusCode, res.body).toBe(200);
+    return confirmedProductsResponseSchema.parse(res.json()).products;
+  }
+
+  it("starts empty", async () => {
+    await start();
+    expect(await confirmedOf(ana)).toEqual([]);
+  });
+
+  it("lists each one as a lookup of it would answer, the latest first", async () => {
+    const { sources } = standIns();
+    await start({ sources });
+    const k = kitchen(h);
+    const ketchupId = (await k.ingredient(ana, "ketchup")).id;
+    const pastaId = (await k.ingredient(ana, "spaghetti")).id;
+    // The ketchup is looked up first, so a product database has named it.
+    await lookup(ana, KETCHUP);
+    await confirm(ana, KETCHUP, { ingredientId: ketchupId, amount: 38, unit: "oz" });
+    h.advance(MINUTE);
+    await confirm(ana, PASTA, { ingredientId: pastaId, amount: 500, unit: "g" });
+
+    const list = await confirmedOf(ana);
+    expect(list.map((product) => product.gtin)).toEqual([PASTA, KETCHUP]);
+    expect(list).toEqual([await lookup(ana, PASTA), await lookup(ana, KETCHUP)]);
+    expect(list[1]).toMatchObject({
+      outcome: "found",
+      product: { name: "Heinz tomato ketchup" },
+      ingredient: { name: "ketchup" },
+      package: size(38, "oz"),
+      confirmed: true,
+    });
+    // Reading the list asks nothing outside.
+    expect(sources).toHaveBeenCalledTimes(1);
+  });
+
+  it("is each household's own", async () => {
+    await start();
+    const k = kitchen(h);
+    const egg = await k.ingredient(ana, "egg");
+    await confirm(ana, KETCHUP, { ingredientId: egg.id, amount: 12, unit: "each" });
+
+    const ben = await h.createUser("ben@example.com", "Ben");
+    expect(await confirmedOf(ben)).toEqual([]);
+    const cy = await h.createUser("cy@example.com", "Cy");
+    await k.join(ana, cy);
+    expect((await confirmedOf(cy)).map((product) => product.gtin)).toEqual([KETCHUP]);
+  });
+});
+
 describe("household isolation", () => {
   it("requires a session", async () => {
     await start();
     expect((await h.get(`/api/products/${KETCHUP}`)).statusCode).toBe(401);
+    expect((await h.get("/api/products/confirmed")).statusCode).toBe(401);
     const anonymous = { ...ana, cookies: {} };
     const res = await confirm(anonymous, KETCHUP, { ingredientId: "x", amount: 1, unit: "g" });
     expect(res.statusCode).toBe(401);
