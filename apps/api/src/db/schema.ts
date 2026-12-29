@@ -1,5 +1,16 @@
 // Drizzle table definitions. See docs/DATA_MODEL.md for the full planned schema.
-import { index, pgEnum, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
+import {
+  boolean,
+  check,
+  index,
+  numeric,
+  pgEnum,
+  pgTable,
+  text,
+  timestamp,
+  uuid,
+} from "drizzle-orm/pg-core";
 
 const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
 const updatedAt = () => timestamp("updated_at", { withTimezone: true }).notNull().defaultNow();
@@ -79,4 +90,61 @@ export const householdInvites = pgTable(
     createdAt: createdAt(),
   },
   (table) => [index("household_invites_household_id_idx").on(table.householdId)],
+);
+
+// --- Global catalogue: shared by every household, written only by the server ---
+
+export const dimension = pgEnum("dimension", ["mass", "volume", "count"]);
+
+/**
+ * Canonical ingredients. Not household-owned: there is no household_id, and no
+ * request handler may write here on a user's say-so (see "Shared catalogues
+ * versus household data" in docs/ARCHITECTURE.md).
+ */
+export const ingredients = pgTable(
+  "ingredients",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    /** Singular, generic, lower-case: "yellow onion", "all-purpose flour". */
+    name: text("name").notNull().unique(),
+    /** Store section. One of INGREDIENT_CATEGORIES in packages/shared. */
+    category: text("category").notNull(),
+    defaultDimension: dimension("default_dimension").notNull(),
+    /** What one counted item is called: "clove", "can". Null if never counted. */
+    countLabel: text("count_label"),
+    /** Links mass and volume. Null means that conversion fails explicitly. */
+    densityGPerMl: numeric("density_g_per_ml", { precision: 8, scale: 4, mode: "number" }),
+    /** Grams per counted item. Null means count-to-mass conversion fails explicitly. */
+    unitWeightG: numeric("unit_weight_g", { precision: 10, scale: 3, mode: "number" }),
+    /** Staples such as salt and water. */
+    assumeOnHand: boolean("assume_on_hand").notNull().default(false),
+    /** False when created automatically from LLM output and not yet checked. */
+    reviewed: boolean("reviewed").notNull().default(false),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [
+    index("ingredients_name_trgm_idx").using("gin", table.name.op("gin_trgm_ops")),
+    check("ingredients_name_lowercase", sql`${table.name} = lower(${table.name})`),
+    check("ingredients_density_positive", sql`${table.densityGPerMl} > 0`),
+    check("ingredients_unit_weight_positive", sql`${table.unitWeightG} > 0`),
+  ],
+);
+
+/** Other names for an ingredient: "green onion" and "spring onion" for scallion. */
+export const ingredientAliases = pgTable(
+  "ingredient_aliases",
+  {
+    /** Lower-case. An alias belongs to exactly one ingredient. */
+    alias: text("alias").primaryKey(),
+    ingredientId: uuid("ingredient_id")
+      .notNull()
+      .references(() => ingredients.id, { onDelete: "cascade" }),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    index("ingredient_aliases_alias_trgm_idx").using("gin", table.alias.op("gin_trgm_ops")),
+    index("ingredient_aliases_ingredient_id_idx").on(table.ingredientId),
+    check("ingredient_aliases_alias_lowercase", sql`${table.alias} = lower(${table.alias})`),
+  ],
 );

@@ -2,7 +2,7 @@
 
 A public web app for households to track pantry quantities, import the recipes they plan to cook in a shopping period, see what they have versus what they need, and scan barcodes in the store so the remaining-to-buy list updates live.
 
-**Status (2026-12-28): M0 (skeleton, scanner) and M1 (accounts, households) are built.** Next is M2 in `docs/ROADMAP.md`. M0's box stays unticked until the owner rescans real packages on their phone.
+**Status (2026-12-28): M0 (skeleton, scanner), M1 (accounts, households) and M2 (units, ingredient catalogue) are built.** Next is M3 in `docs/ROADMAP.md`. M0's box stays unticked until the owner rescans real packages on their phone.
 
 ## Read before working
 
@@ -49,7 +49,7 @@ Run from the repository root.
 | `npm run format` | Prettier (write). `npm run format:check` to verify only. |
 | `npm run db:generate` | Generate a migration from changes to `apps/api/src/db/schema.ts` |
 | `npm run db:new-migration -- --name=<name>` | Create an empty SQL migration to fill in by hand |
-| `npm run db:migrate` | Apply migrations to the database in `DATABASE_URL` (host use; Compose does this itself) |
+| `npm run db:migrate` | Apply migrations to the database in `DATABASE_URL`, then sync the seed ingredient catalogue into it (host use; Compose does this itself on start) |
 | `npm run db:seed` | Create (or reset) the development test account, `test@example.com` / `grocery-test-1234`, already verified. Refuses to run when `NODE_ENV=production`. Test data never goes in a migration: migrations also run in production. |
 
 Run one workspace's tests with `npm test -w @grocery-track/api` (or `web`, `shared`).
@@ -87,6 +87,14 @@ After changing any `package.json`, rebuild the image: dependencies live inside i
 - All camera scanning goes through the `Scanner` interface in `apps/web/src/scanner`. Screens never call a barcode library directly.
 - Raw decoder reads are never trusted directly. Pass them through `createScanFilter` (three agreeing reads, compared as GTINs) and act only on the `accepted` outcome. Store and compare product numbers only in the 14-digit form from `normalizeGtin`.
 - `/scan-test` and the API's `/api/dev/scan-log` routes are throwaway M0 tooling. The dev routes are not registered when `NODE_ENV=production`.
+
+## Units and the ingredient catalogue (M2)
+
+- **Amounts** are `{ amount, unit }` with `unit` one of `UNITS` from `@grocery-track/shared`. Convert only with `convertToDimension` / `convertToUnit`, passing the ingredient's facts from `conversionFactsOf(ingredient)`. Both return `{ ok: false, reason }` when a fact is missing: show "check manually", never a fallback number. Read typed amounts with `parseQuantity(text, ingredient.countLabel)`. Round with `roundAmount` before storing.
+- **The catalogue is global and read-only to users.** `ingredients` and `ingredient_aliases` have no `household_id`; no request handler writes to them on a user's say-so (household corrections are overrides, decision 7).
+- **Seed data** is `apps/api/src/catalogue/seedIngredients.ts`, one ingredient per line (the file is excluded from Prettier to keep it that way). Change an ingredient there, then run `npm run db:migrate` to sync; a direct database edit to a seed ingredient is overwritten. Leave a density or unit weight out unless it is dependable (decision 19). `seedIngredients.test.ts` checks the file: unique names and aliases, lower case, plausible numbers.
+- **Finding an ingredient** by text goes through `searchIngredients` in `apps/api/src/catalogue/search.ts` (exact, prefix, then trigram similarity). Do not write another matcher.
+- The API tests read the real seed catalogue from the test database. `resetDb` leaves it in place; a test that adds catalogue rows names them `zz-test ...` and removes them.
 
 ## Accounts, sessions and households (M1)
 

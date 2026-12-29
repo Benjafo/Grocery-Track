@@ -25,6 +25,10 @@ Decided in the planning session on 2026-12-28. Change these only if the owner as
 | 16 | **Cross-site request protection is `SameSite=Lax` cookies plus an Origin-must-match-Host check** on every state-changing request, with no CSRF token. | Enough for a same-site app, and nothing for the client to manage. It requires every proxy in front of the API to pass the `Host` header through unchanged (the Vite dev proxy does; the M8 reverse proxy must). |
 | 17 | **API tests run against a real Postgres database** (`grocery_test`, created and migrated automatically on the dev server), not a mock. | Household isolation and the sign-in flows are database behaviour; a mock would not catch a missing household filter. The cost: `npm test` needs the database container running. |
 
+| 18 | **The seed ingredient catalogue is a file synced into the database after every migration run**, not rows written inside a migration. The file wins over database edits for the ingredients it lists; the sync never deletes. | The catalogue will be corrected many times. A file can be edited and re-synced; rows frozen inside an old migration cannot. Not deleting protects household data that points at an ingredient. |
+| 19 | **A conversion fact that is not dependable is left out**, so the app says "check manually". Typical values (an onion is about 150 g) are accepted approximations; values that vary too much (a "can" of diced tomatoes, the density of "salt", a "bunch" of herbs) are not stored. | Decision 8 applied to the seed data: a missing fact is visible, a wrong one is not. |
+| 20 | **Count has one unit, `each`, plus one counting word per ingredient** (clove, stick, can). Other counting words ("head" of garlic, "pinch") are unknown units and fail. | Keeps count conversions to a single unit weight per ingredient, with no hidden guesses about what a "head" or "handful" weighs. |
+
 ## Assumed, pending the owner's confirmation
 
 These were chosen to keep planning moving. Each is cheap to change before the milestone named.

@@ -1,8 +1,10 @@
-// Runs once before the API tests: makes sure the test database exists and is migrated.
+// Runs once before the API tests: makes sure the test database exists, is migrated,
+// and holds the seed ingredient catalogue.
 import { fileURLToPath } from "node:url";
-import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import pg from "pg";
+import { syncCatalogue } from "../src/catalogue/syncCatalogue";
+import { createDb } from "../src/db/client";
 import { testDatabaseUrl } from "./testDb";
 
 export default async function globalSetup(): Promise<void> {
@@ -33,11 +35,14 @@ export default async function globalSetup(): Promise<void> {
     await admin.end();
   }
 
-  const pool = new pg.Pool({ connectionString: url });
+  const { pool, db } = createDb(url);
   try {
-    await migrate(drizzle({ client: pool }), {
+    await migrate(db, {
       migrationsFolder: fileURLToPath(new URL("../drizzle", import.meta.url)),
     });
+    // The ingredient catalogue is global reference data, loaded the same way as in
+    // development and production. Tests read it; `resetDb` does not empty it.
+    await syncCatalogue(db);
   } finally {
     await pool.end();
   }

@@ -10,7 +10,7 @@ Postgres. Primary keys are UUIDs unless stated. Amounts are `numeric(12,3)`. Eve
 |---|---|---|
 | mass | gram (`g`) | g, kg, oz, lb |
 | volume | millilitre (`ml`) | ml, l, tsp, tbsp, fl oz, cup, pint, quart, gallon (US measures) |
-| count | each | one label per ingredient, such as clove, egg, bunch, can |
+| count | each | The only count unit is `each`. What is being counted is the ingredient's **count label** (clove, egg, bunch, can), one per ingredient. "2 cloves" is understood for garlic because its label is "clove"; "1 head" of garlic is an unknown unit and is not guessed at. |
 
 ### Rules
 
@@ -19,9 +19,11 @@ Postgres. Primary keys are UUIDs unless stated. Amounts are `numeric(12,3)`. Eve
 3. Converting between dimensions needs per-ingredient facts:
    - mass ↔ volume uses `density_g_per_ml` (flour is about 0.53, water 1.0).
    - count ↔ mass uses `unit_weight_g` (one medium onion is about 150 g).
+   - count ↔ volume goes through mass, so it needs both facts (one stick of butter is about 8 tbsp).
 4. If a needed fact is missing, the conversion **fails explicitly**. The affected row in the needs report gets the status "check manually" and shows both amounts in their original units.
 5. Phrases with no quantity ("salt to taste", "oil for frying") are stored with a null amount and count as required-but-unquantified: the report lists the ingredient as needed if the pantry has none.
-6. All of this is implemented once, in `packages/shared/units`, with unit tests covering each conversion path and each failure path.
+6. All of this is implemented once, in `packages/shared/src/units`, with unit tests covering each conversion path and each failure path. `convertToDimension` and `convertToUnit` return either an amount or the reason they failed (`invalid_amount`, `missing_density`, `missing_unit_weight`); `parseQuantity` reads typed text such as "1 1/2 cups" and fails with `empty`, `invalid_amount` or `unknown_unit`. Ranges ("2-3") and decimal commas ("1,5") are refused, not interpreted.
+7. A fact that is zero, negative or absent counts as unknown. A typical-value fact (an onion's weight) is an accepted approximation; a fact that varies too much to be typical (the weight of "a can" of diced tomatoes, the density of "salt") is left out so the conversion fails.
 
 ## Global catalogue tables
 
@@ -46,7 +48,11 @@ Written only by the server (seed data, lookups, LLM output).
 | alias | text, primary key | Lower-cased: "scallion", "green onion", "spring onion" |
 | ingredient_id | uuid | |
 
-Trigram index on `alias` and on `ingredients.name`.
+Trigram index on `alias` and on `ingredients.name`. Both columns are constrained to lower case, and an alias belongs to exactly one ingredient. An ingredient's own name is not repeated as an alias; search looks in both places.
+
+**Seed data.** The starting catalogue is `apps/api/src/catalogue/seedIngredients.ts`. `syncCatalogue` copies it into the database every time migrations run (`npm run db:migrate`, and so on every start of the dev stack and every deploy). For seed ingredients the file is the source of truth: a database edit to one is overwritten on the next sync, so change the file instead. The sync never deletes anything, and leaves alone ingredients and aliases that are not in the file.
+
+**Search** (`GET /api/ingredients?q=`) ranks an exact name or alias first, then names starting with the query, then names where a later word starts with it, then anything with trigram similarity of 0.3 or more. Each ingredient is returned once, with `matchedAlias` set when it was found by another name.
 
 ### `products`
 | Column | Type | Notes |

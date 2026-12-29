@@ -3,6 +3,7 @@ import { normalizeGtin, type HealthResponse } from "@grocery-track/shared";
 import Fastify from "fastify";
 import { registerSessionResolver, type AccountsOptions } from "./auth/context";
 import { registerAuthRoutes } from "./auth/routes";
+import { registerCatalogueRoutes } from "./catalogue/routes";
 import { registerDevScanLog } from "./devScanLog";
 import type { DevOutbox } from "./email/sender";
 import { registerHouseholdRoutes } from "./household/routes";
@@ -42,6 +43,7 @@ export function buildApp(deps: AppDeps) {
     registerSessionResolver(app, deps.accounts);
     registerAuthRoutes(app, deps.accounts);
     registerHouseholdRoutes(app, deps.accounts);
+    registerCatalogueRoutes(app, deps.accounts.db);
   }
 
   const lookupProduct = deps.lookupProduct;

@@ -42,7 +42,7 @@ Notes for later milestones:
 - Expired sessions are removed when their owner next signs in; expired email tokens and invitations are not removed at all. M8 should add a periodic clean-up.
 - The email-verified flag is on `request.auth.emailVerified`, ready for M4 and M6 to gate LLM-backed features (assumption A3).
 
-## [ ] M2 — Units and ingredient catalogue
+## [x] M2 — Units and ingredient catalogue
 
 - `packages/shared/units`: parse, convert, normalise, with explicit failure results
 - GTIN utilities: check digit, UPC-E expansion, 14-digit normalisation, variable-weight detection (**done early, during M0**, in `packages/shared/src/gtin.ts`)
@@ -51,6 +51,15 @@ Notes for later milestones:
 - `GET /ingredients?q=` with alias and fuzzy matching
 
 **Accept when:** unit tests cover every conversion path and every failure path; searching "scallion", "green onions" and "sping onion" all return the same ingredient.
+
+**Done (2026-12-28).** Both criteria pass. Units: `packages/shared/src/units` with 187 tests covering all nine dimension pairs, every unit's factor, and each failure (bad amount, missing density, missing unit weight, unreadable number, unknown unit). Search: the three acceptance searches all return scallion first, checked as an API test against the real seed data in Postgres and again over HTTP against a running server. There is no screen for this yet; the pantry in M3 is the first to use it.
+
+Notes for later milestones:
+
+- **The owner applies migration `0002_ingredients.sql` to the dev database** with `npm run db:migrate` (or by restarting the stack). Until then `GET /api/ingredients` fails in development. That command now also loads the seed catalogue.
+- The seed has 433 ingredients, not 300. Its densities and unit weights are typical values written from general knowledge of USDA household measures and baking weight charts. **They have not been checked row by row against a source.** Where a value was not dependable it was left out, so the app says "check manually" instead. Worth a review pass before public launch (M8).
+- M4 resolves LLM-parsed ingredient names with the same `searchIngredients` function, with a stricter similarity cut-off than search-as-you-type uses, and creates unreviewed ingredients when nothing matches. Validate what the model supplies (category, dimension, positive facts) before inserting.
+- M3 needs a way to show an amount in a sensible unit (1500 g as 1.5 kg, or as cups for a volume ingredient). That display helper belongs in `packages/shared/src/units` too.
 
 ## [ ] M3 — Pantry
 

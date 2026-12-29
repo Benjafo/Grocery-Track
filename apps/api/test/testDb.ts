@@ -18,7 +18,11 @@ export function testDatabaseUrl(): string {
   return url;
 }
 
-/** Empties every table. Add new tables here as migrations introduce them. */
+/**
+ * Empties every table that holds account or household data. Add new such tables
+ * here as migrations introduce them. The global ingredient catalogue is left in
+ * place: it is reference data loaded once by the test setup.
+ */
 export async function resetDb(db: Db): Promise<void> {
   await db.execute(
     sql`truncate table household_invites, email_tokens, sessions, users, households restart identity cascade`,
