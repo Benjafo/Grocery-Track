@@ -1,0 +1,184 @@
+# Data model
+
+Postgres. Primary keys are UUIDs unless stated. Amounts are `numeric(12,3)`. Every table has `created_at`; mutable tables also have `updated_at`. Enable the `pg_trgm` extension for ingredient matching.
+
+## Units and quantities
+
+### Three dimensions
+
+| Dimension | Base unit | Accepted units |
+|---|---|---|
+| mass | gram (`g`) | g, kg, oz, lb |
+| volume | millilitre (`ml`) | ml, l, tsp, tbsp, fl oz, cup, pint, quart, gallon (US measures) |
+| count | each | one label per ingredient, such as clove, egg, bunch, can |
+
+### Rules
+
+1. Every stored amount is a pair `(amount, unit)` plus the same value normalised to its dimension's base unit.
+2. Each ingredient has a **default dimension**. Pantry totals, required totals and cart totals are compared in that dimension.
+3. Converting between dimensions needs per-ingredient facts:
+   - mass ↔ volume uses `density_g_per_ml` (flour is about 0.53, water 1.0).
+   - count ↔ mass uses `unit_weight_g` (one medium onion is about 150 g).
+4. If a needed fact is missing, the conversion **fails explicitly**. The affected row in the needs report gets the status "check manually" and shows both amounts in their original units.
+5. Phrases with no quantity ("salt to taste", "oil for frying") are stored with a null amount and count as required-but-unquantified: the report lists the ingredient as needed if the pantry has none.
+6. All of this is implemented once, in `packages/shared/units`, with unit tests covering each conversion path and each failure path.
+
+## Global catalogue tables
+
+Written only by the server (seed data, lookups, LLM output).
+
+### `ingredients`
+| Column | Type | Notes |
+|---|---|---|
+| id | uuid | |
+| name | text, unique | Singular, generic: "yellow onion", "all-purpose flour" |
+| category | text | Store section: produce, dairy, meat, bakery, pantry, frozen, household, other |
+| default_dimension | enum | mass, volume, count |
+| count_label | text, null | "clove", "bunch"; only for count-capable ingredients |
+| density_g_per_ml | numeric, null | |
+| unit_weight_g | numeric, null | |
+| assume_on_hand | boolean | Default true for salt, water, black pepper and similar |
+| reviewed | boolean | False when created automatically from LLM output |
+
+### `ingredient_aliases`
+| Column | Type | Notes |
+|---|---|---|
+| alias | text, primary key | Lower-cased: "scallion", "green onion", "spring onion" |
+| ingredient_id | uuid | |
+
+Trigram index on `alias` and on `ingredients.name`.
+
+### `products`
+| Column | Type | Notes |
+|---|---|---|
+| gtin | char(14), primary key | Normalised, zero-padded |
+| name | text | |
+| brand | text, null | |
+| package_amount | numeric, null | |
+| package_unit | text, null | |
+| ingredient_id | uuid, null | Null until mapped |
+| source | enum | off, usda, llm |
+| raw | jsonb | Original lookup response |
+| fetched_at | timestamptz | |
+
+### `recipe_sources`
+Global cache of parsed recipe pages.
+
+| Column | Type | Notes |
+|---|---|---|
+| url_hash | text, primary key | Hash of normalised URL plus parser version |
+| url | text | |
+| title, image_url | text | |
+| servings | numeric, null | |
+| parsed | jsonb | Structured ingredient rows |
+| fetched_at | timestamptz | |
+
+## Accounts
+
+### `users`
+`id`, `email` (unique, stored lower-cased), `password_hash` (argon2id), `email_verified_at` (null until verified), `display_name`, `household_id`.
+
+### `sessions`
+`id` (random token hash), `user_id`, `expires_at`.
+
+### `email_tokens`
+Single-use links for verification and password reset. Only the hash of the token is stored.
+
+`token_hash` (primary key), `user_id`, `kind` (verify_email, reset_password), `expires_at`, `used_at`.
+
+### `households`
+`id`, `name`.
+
+### `household_invites`
+`token_hash` (primary key), `household_id`, `created_by`, `expires_at`, `used_at`.
+
+## Household tables
+
+All carry `household_id` and are only reachable through household-scoped query helpers.
+
+### `pantry_items`
+One row per ingredient per household.
+
+| Column | Type | Notes |
+|---|---|---|
+| household_id, ingredient_id | | Composite primary key |
+| amount, unit | | As last entered, for display |
+| base_amount | numeric | In the ingredient's default dimension |
+
+### `product_overrides`
+A household's own answer for a barcode. Wins over `products`.
+
+`household_id`, `gtin` (composite primary key), `ingredient_id`, `package_amount`, `package_unit`, `confirmed_at`.
+
+A row here also records that the household has confirmed this barcode, so later scans skip the confirmation prompt.
+
+### `recipes`
+`id`, `household_id`, `title`, `source_url` (null for manual), `image_url`, `servings`, `notes`.
+
+### `recipe_ingredients`
+| Column | Type | Notes |
+|---|---|---|
+| id | uuid | |
+| recipe_id | uuid | |
+| position | int | Order on the page |
+| raw_text | text | The original line, always kept |
+| ingredient_id | uuid, null | Null if unresolved |
+| amount, unit | null allowed | Null amount means unquantified |
+| preparation | text, null | "finely diced" |
+| optional | boolean | Optional lines are excluded from the report by default |
+
+### `periods`
+`id`, `household_id`, `name`, `starts_on`, `ends_on`, `status` (planning, shopping, done).
+
+### `period_recipes`
+`period_id`, `recipe_id`, `servings` (the target, used to scale), `cooked_at` (null until cooked).
+
+### `period_extras`
+Non-recipe items. `id`, `period_id`, `ingredient_id` (null for free-text items), `label` (free text), `amount`, `unit`.
+
+### `cart_items`
+Append-only record of what went in the cart.
+
+| Column | Type | Notes |
+|---|---|---|
+| id | uuid | Generated on the client; doubles as the idempotency key |
+| period_id, household_id | | |
+| ingredient_id | uuid, null | Null only for free-text extras |
+| gtin | char(14), null | Null for manual entry |
+| packages | int | Number of packages scanned, default 1 |
+| amount, unit | | Total for this row (packages × package size, or as typed) |
+| added_by | uuid | User |
+| removed_at | timestamptz, null | Soft delete for "took it back out" |
+
+## Metering
+
+### `llm_usage`
+`id`, `user_id`, `household_id`, `kind` (recipe_parse, product_map), `model`, `input_tokens`, `output_tokens`, `cost_micro_usd`, `created_at`. Read before each call to enforce the per-user daily caps and the global monthly budget.
+
+## The needs calculation
+
+A pure function in `packages/shared`:
+
+```
+needs(periodRecipes, extras, pantry, cart, ingredients) → rows[]
+```
+
+For each ingredient:
+
+1. **required** = sum over the period's uncooked recipes of each line's amount × (target servings ÷ recipe servings), plus extras, converted to the ingredient's default dimension.
+2. **on hand** = the pantry amount.
+3. **to buy** = max(required − on hand, 0).
+4. **in cart** = sum of non-removed cart rows.
+5. **remaining** = max(to buy − in cart, 0).
+6. **status** = covered, partly covered, missing, check manually, or assumed on hand.
+
+Any failed conversion inside steps 1–4 makes the row "check manually" and keeps the unconverted amounts for display.
+
+## State changes
+
+| Event | Effect |
+|---|---|
+| Scan or manual add | Insert a `cart_items` row |
+| Finish trip | For each ingredient, add the cart total to `pantry_items`; set period status to done |
+| Mark recipe cooked | Subtract the scaled recipe amounts from `pantry_items`, never below zero; set `cooked_at` |
+| Edit pantry | Overwrite the row |

@@ -1,0 +1,113 @@
+# Roadmap
+
+Nine milestones, in order. Each is sized to be one working session and ends with something that runs. Tick the box when its acceptance criteria pass.
+
+A milestone is done only when its tests pass and the acceptance criteria have been checked by hand in the running app.
+
+---
+
+## [ ] M0 — Scaffold and scanner proof
+
+Stand up the skeleton and test the riskiest device-dependent piece first.
+
+- Git repository, npm workspaces: `apps/web`, `apps/api`, `packages/shared`
+- `docker-compose.yml` with Postgres, API and web; one command starts everything
+- Drizzle wired up with an empty first migration
+- Vitest in all three workspaces; ESLint and Prettier
+- `.env.example`, `.gitignore`
+- Dev HTTPS so a phone on the same network can open the app and use the camera
+- A throwaway `/scan-test` page with the `Scanner` interface and both implementations, printing each decoded barcode
+
+**Accept when:** `GET /api/health` returns ok through Docker; the scan-test page reads UPC and EAN barcodes off real packages on the owner's phone; `CLAUDE.md` lists the real run, test and migrate commands.
+
+**Progress (2026-12-28):** everything is built. Verified: type checks, lint, 14 unit tests, production web build, health endpoint through Docker (direct and via the web proxy), and the bundled WebAssembly decoder reading a synthetic EAN-13 from a fake camera in headless Chrome in 0.7 s. **First phone test (2026-12-28):** the camera and decoder worked, but one ketchup bottle (a short UPC-E code on a curved, glossy label) produced four different numbers. In response the scanner now normalises every read to a 14-digit GTIN and accepts a product only after three agreeing reads within 1.5 seconds (`apps/web/src/scanner/filter.ts`). The scan-test page posts its results to a dev-only endpoint, readable with `curl http://localhost:3000/api/dev/scan-log`. **Still to do before ticking the box:** (1) the owner rescans real packages with their phone to confirm the filter removes the stray numbers; (2) nothing is committed to git yet. The first migration (`0000_init.sql`, enables `pg_trgm`) was applied to the dev database on 2026-12-28.
+
+## [ ] M1 — Accounts and households
+
+- Email and password sign-up and sign-in (argon2id), session cookies, logout, `GET /me`
+- Email verification and password reset through single-use emailed links
+- One `sendEmail` function: prints to the API log in development, calls the chosen provider in production
+- Rate limits on sign-up, sign-in and reset
+- Household created on sign-up; invite link; accept invite
+- The household-scoped query helper and the cross-household test pattern every later milestone reuses
+
+**Accept when:** a new user can sign up, verify, sign out, reset their password and sign back in; two test users in different households cannot see each other's household; an invited user joins the inviter's household.
+
+## [ ] M2 — Units and ingredient catalogue
+
+- `packages/shared/units`: parse, convert, normalise, with explicit failure results
+- GTIN utilities: check digit, UPC-E expansion, 14-digit normalisation, variable-weight detection (**done early, during M0**, in `packages/shared/src/gtin.ts`)
+- `ingredients` and `ingredient_aliases` tables with trigram indexes
+- Seed file of roughly 300 common ingredients with category, dimension, density or unit weight, aliases and staple flags
+- `GET /ingredients?q=` with alias and fuzzy matching
+
+**Accept when:** unit tests cover every conversion path and every failure path; searching "scallion", "green onions" and "sping onion" all return the same ingredient.
+
+## [ ] M3 — Pantry
+
+- Pantry list grouped by category, add by search, edit amount and unit, quick adjust, remove
+- Mobile-first layout; this screen sets the visual style for the rest of the app
+
+**Accept when:** a pantry of 40 items can be entered on a phone without friction, and amounts entered in different units for the same ingredient combine correctly.
+
+## [ ] M4 — Recipes
+
+- Guarded server-side fetch with SSRF tests
+- JSON-LD extraction, tested against saved HTML fixtures from at least eight different recipe sites
+- Claude line parsing with structured output; ingredient resolution; automatic creation of unreviewed ingredients
+- `recipe_sources` cache; `llm_usage` metering; per-user and global caps
+- Review-and-correct screen; paste-text import; manual entry; recipe list and detail
+
+**Accept when:** ten real recipe URLs import with at most two wrong lines each; a second import of the same URL makes no LLM call; exceeding the cap degrades to manual entry with a clear message.
+
+## [ ] M5 — Periods and the needs report
+
+- Create and edit periods; add recipes with target servings; add extras
+- The `needs` function in `packages/shared` with thorough unit tests
+- Report screen: required, on hand, to buy, with status per row and separate sections for "check manually" and "assumed on hand"
+
+**Accept when:** for a hand-worked example of three recipes against a known pantry, the report matches the hand calculation exactly, including one row that correctly lands in "check manually".
+
+## [ ] M6 — Shopping mode
+
+- Product lookup chain: override, global table, Open Food Facts, optional USDA. **Started early, during M0:** `GET /api/products/:gtin` already answers from Open Food Facts with an in-memory cache (`apps/api/src/products/lookup.ts`). Still to do here: replace the cache with the `products` table, add the override and USDA steps, and put the route behind a session and rate limit.
+- Claude product-to-ingredient mapping, cached globally
+- First-scan confirmation, then one-scan add
+- Manual add by ingredient search for produce and unbarcoded items
+- Cart view, remove from cart, remaining list grouped by store section
+- Cart refetch so two shoppers stay in step
+- Finish trip moves the cart to the pantry; mark cooked deducts from the pantry
+
+**Accept when:** a real shopping trip of 20 or more items is completed with the app, including at least one unknown barcode, one produce item and one variable-weight item.
+
+## [ ] M7 — Offline tolerance and PWA
+
+- Service worker and web manifest; installable
+- Shopping data cached when shopping mode opens
+- Outbox with idempotent replay; unresolved-scan queue
+- Visible connection state
+
+**Accept when:** with the phone in airplane mode for two minutes mid-trip, known items still scan to the cart, and everything syncs without duplicates on reconnect.
+
+## [ ] M8 — Public launch readiness
+
+- Rate limiting on all routes; origin checks
+- Account deletion and data export
+- Privacy policy and terms pages; Open Food Facts attribution
+- Production Compose profile with reverse proxy and HTTPS; error logging
+- Deploy to the owner's DigitalOcean droplet: images built off the droplet and pulled, firewall rules, nightly database backup copied off the droplet
+- Email provider account, sending domain with SPF and DKIM, real verification and reset emails
+- Spend limit set on the Claude Console workspace
+
+**Accept when:** the app runs on its public URL, a stranger can sign up and complete flows 1–5 from `PRODUCT.md`, and the security checklist in `ARCHITECTURE.md` is fully ticked.
+
+---
+
+## After v1 (not planned in detail)
+
+- PLU sticker lookup for produce
+- Promoting widely agreed product overrides to the global catalogue
+- LLM extraction for recipe pages with no structured data
+- Google or Apple sign-in alongside email and password
+- Server-sent events instead of polling for the shared cart
+- Multiple households per user

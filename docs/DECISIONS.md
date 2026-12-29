@@ -1,0 +1,42 @@
+# Decisions
+
+## Decided
+
+Decided in the planning session on 2026-12-28. Change these only if the owner asks.
+
+| # | Decision | Why |
+|---|---|---|
+| 1 | **Public product**, not a personal tool. | Owner's choice. Drives accounts, household isolation, rate limits and cost caps. |
+| 2 | **React + Postgres + Docker.** A plain React single-page app (Vite), not Next.js; a separate Node API. | Owner's choice of "standard React with Postgres and Docker". |
+| 3 | **No recurring cloud bill.** Avoid managed services that charge monthly; prefer things that run in the Compose stack. | Owner's constraint. |
+| 4 | **LLM parsing with Claude, paid from the owner's plan API credits.** `claude-haiku-5-5` by default, configurable. | Rule-based parsers make too many errors on real recipe text. At about $0.001 per recipe the cost is small, and hard caps make it bounded. See the cost model in `ARCHITECTURE.md`. |
+| 5 | **Offline: tolerate brief drops**, not full offline. | Owner's choice. |
+| 6 | **The household owns the data**; users belong to one household in v1. | A pantry is shared by the people who live together. |
+| 7 | **User corrections are household overrides, never global writes.** | In a public product one user must not be able to corrupt the shared catalogue. |
+| 8 | **Uncertain quantities are shown as uncertain.** Failed unit conversions surface as "check manually". | A wrong number in a shopping list is worse than an honest gap. |
+| 9 | **Recipe instructions are not stored or shown.** Ingredients, title and link only. | Keeps the app clear of republishing other sites' content. |
+| 10 | **Scanner proof happens in M0.** | Camera scanning on the owner's actual phone is the one thing that cannot be verified from a desk. |
+| 11 | **Email and password sign-in only.** No Google or other third-party sign-in in v1. | Owner's choice. Requires verification and password-reset emails, sent through a transactional email provider's free tier. |
+| 12 | **Hosted on the owner's existing DigitalOcean droplet.** | Owner's choice. Already paid for, so it adds no new bill. |
+| 13 | **Deployment inputs are configuration, not design.** The owner supplies credentials (email provider API key, Anthropic API key, droplet access) at deploy time. The code stays provider-neutral: email goes through one `sendEmail` function with the provider chosen by environment variable. | Owner's choice. Nothing before M8 depends on which email provider or droplet size is used. |
+
+## Assumed, pending the owner's confirmation
+
+These were chosen to keep planning moving. Each is cheap to change before the milestone named.
+
+| # | Assumption | Alternative | Decide before |
+|---|---|---|---|
+| A1 | **TypeScript**, not plain JavaScript. | Plain JS with JSDoc. | M0 |
+| A2 | **Fastify + Drizzle** for the API and database layer. | Express; Prisma or Kysely. | M0 |
+| A3 | **Unverified accounts cannot use LLM-backed features.** | Allow everything before verification and rely on caps alone. | M1 |
+| A4 | **US and metric units, English-language recipes.** | Other locales. | M2 |
+| A5 | **Per-user caps of 20 recipe imports and 100 new barcodes a day.** | Tune after real use. | M4 |
+
+## Open
+
+| # | Question | Notes | Needed by |
+|---|---|---|---|
+| O2 | **Is the plan's API credit linked to the right Claude Console account?** | The app's API key and the plan's monthly credits must be in the same Console organisation. Only a real choice if the owner has more than one. Credits arrive monthly and do not roll over. | M4 |
+| O3 | **Open Food Facts licence.** | The data is under ODbL. Confirm what attribution and share-alike mean for a cached product table in a public app. | M8 |
+| O4 | **Product name and domain.** | "Grocery Track" is the working title. | M8 |
+| O5 | **Is there ever a paid tier?** | Not in v1. If yes later, it changes how caps are set per user. | After v1 |

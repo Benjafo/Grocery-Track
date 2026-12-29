@@ -1,0 +1,27 @@
+import basicSsl from "@vitejs/plugin-basic-ssl";
+import react from "@vitejs/plugin-react";
+import { defineConfig } from "vitest/config";
+
+// Browsers only allow camera access on HTTPS (or localhost), so the dev server
+// serves a self-signed certificate. Set DEV_HTTPS=0 to turn that off.
+const https = process.env.DEV_HTTPS !== "0";
+
+export default defineConfig({
+  plugins: [react(), ...(https ? [basicSsl()] : [])],
+  server: {
+    host: true,
+    port: 5173,
+    strictPort: true,
+    proxy: {
+      "/api": {
+        target: process.env.API_PROXY_TARGET ?? "http://localhost:3000",
+        changeOrigin: true,
+      },
+    },
+    // File-change events do not always cross the Docker bind mount; Compose turns polling on.
+    watch: process.env.VITE_USE_POLLING ? { usePolling: true, interval: 300 } : undefined,
+  },
+  test: {
+    environment: "node",
+  },
+});
