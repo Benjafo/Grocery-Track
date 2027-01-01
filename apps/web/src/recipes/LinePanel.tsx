@@ -2,6 +2,7 @@ import { unitText, type Ingredient, type RecipeLine, type Unit } from "@grocery-
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { errorMessage } from "../api/client";
 import { Panel } from "../components/Panel";
+import { SearchBox } from "../components/SearchBox";
 import { useIngredientSearch } from "../pantry/usePantry";
 import {
   amountForEditing,
@@ -132,10 +133,9 @@ export function LinePanel({ line, onDone, onRemove, onClose }: LinePanelProps) {
           <label className="visually-hidden" htmlFor={searchId}>
             Find the ingredient
           </label>
-          <input
+          <SearchBox
             id={searchId}
             ref={searchRef}
-            type="search"
             placeholder="Find the ingredient"
             autoComplete="off"
             autoCapitalize="none"
@@ -143,7 +143,7 @@ export function LinePanel({ line, onDone, onRemove, onClose }: LinePanelProps) {
             spellCheck={false}
             enterKeyHint="search"
             value={searchText}
-            onChange={(event) => setSearchText(event.target.value)}
+            onChange={setSearchText}
           />
           {search.isError ? (
             <p className="field-error" role="alert">

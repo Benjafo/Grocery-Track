@@ -87,9 +87,17 @@ describe("unitText", () => {
   it("pluralises unit words unless the amount is exactly 1", () => {
     expect(unitText("cup", 1)).toBe("cup");
     expect(unitText("cup", 2)).toBe("cups");
-    expect(unitText("cup", 0.5)).toBe("cups");
     expect(unitText("cup", 0)).toBe("cups");
     expect(unitText("gallon", 1.5)).toBe("gallons");
+  });
+
+  it("is singular after a fraction of one, as it is read aloud", () => {
+    expect(unitText("cup", 0.5)).toBe("cup");
+    expect(unitText("quart", 0.75)).toBe("quart");
+    expect(unitText("each", 0.333, "stick")).toBe("stick");
+    // "0.4 cups": a decimal is read as a plural.
+    expect(unitText("cup", 0.4)).toBe("cups");
+    expect(unitText("each", 0.377, "stick")).toBe("sticks");
   });
 
   it("uses the ingredient's counting word for a count", () => {
@@ -108,16 +116,13 @@ describe("formatAmount", () => {
   it.each([
     [0, "0"],
     [1, "1"],
-    [1.5, "1.5"],
-    [0.25, "0.25"],
-    [2.333333, "2.33"],
+    [1.24, "1.24"],
     [5.6170001, "5.62"],
     [12.345, "12.3"],
     [99.96, "100"],
     [453.59237, "454"],
     [1000, "1000"],
-    [0.125, "0.125"],
-    [0.3333333, "0.333"],
+    [0.377, "0.377"],
     [0.9996, "1"],
     [0.004, "0.004"],
     [0.0004, "0"],
@@ -126,12 +131,55 @@ describe("formatAmount", () => {
   });
 });
 
+describe("formatAmount with a common fraction", () => {
+  it.each([
+    [0.5, "½"],
+    [0.25, "¼"],
+    [0.75, "¾"],
+    [0.125, "⅛"],
+    [0.375, "⅜"],
+    [0.625, "⅝"],
+    [0.875, "⅞"],
+    [1.5, "1½"],
+    [3.25, "3¼"],
+    [12.75, "12¾"],
+    [-0.5, "-½"],
+  ])("shows %d as %s", (amount, text) => {
+    expect(formatAmount(amount)).toBe(text);
+  });
+
+  it("knows a third as it is stored, to three decimals", () => {
+    expect(formatAmount(0.333)).toBe("⅓");
+    expect(formatAmount(0.3333333)).toBe("⅓");
+    expect(formatAmount(0.667)).toBe("⅔");
+    expect(formatAmount(2.333333)).toBe("2⅓");
+  });
+
+  it("never passes a near miss off as a fraction", () => {
+    // Each is within a hundredth of a fraction, and is not that fraction.
+    expect(formatAmount(0.13)).toBe("0.13");
+    expect(formatAmount(0.33)).toBe("0.33");
+    expect(formatAmount(0.334)).toBe("0.334");
+    expect(formatAmount(0.377)).toBe("0.377");
+    expect(formatAmount(1.24)).toBe("1.24");
+    expect(formatAmount(0.499)).toBe("0.499");
+  });
+
+  it("keeps to whole numbers from 100 up, as before", () => {
+    expect(formatAmount(100.5)).toBe("101");
+    expect(formatAmount(250.25)).toBe("250");
+  });
+});
+
 describe("formatQuantity", () => {
   it("joins the amount and its word", () => {
     expect(formatQuantity({ amount: 2, unit: "each" }, "clove")).toBe("2 cloves");
     expect(formatQuantity({ amount: 1, unit: "each" }, "egg")).toBe("1 egg");
-    expect(formatQuantity({ amount: 1.5, unit: "lb" })).toBe("1.5 lb");
-    expect(formatQuantity({ amount: 0.5, unit: "gallon" })).toBe("0.5 gallons");
+    expect(formatQuantity({ amount: 1.5, unit: "lb" })).toBe("1½ lb");
+    expect(formatQuantity({ amount: 0.5, unit: "gallon" })).toBe("½ gallon");
+    expect(formatQuantity({ amount: 1.5, unit: "gallon" })).toBe("1½ gallons");
+    expect(formatQuantity({ amount: 0.5, unit: "each" }, "onion")).toBe("½ onion");
+    expect(formatQuantity({ amount: 1.24, unit: "lb" })).toBe("1.24 lb");
   });
 
   it("shows a bare number for an unlabelled count", () => {

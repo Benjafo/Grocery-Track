@@ -130,7 +130,7 @@ describe("what is planned", () => {
     expect(servingsText(planned(4, 4))).toBe("For 4, as written");
     expect(servingsText(planned(4, null))).toBe("For 4, as written");
     expect(servingsText(planned(4, 6))).toBe("For 6 (the recipe serves 4)");
-    expect(servingsText(planned(4, 2.5))).toBe("For 2.5 (the recipe serves 4)");
+    expect(servingsText(planned(4, 2.5))).toBe("For 2½ (the recipe serves 4)");
     expect(servingsText(planned(null, null))).toBe("As written");
   });
 

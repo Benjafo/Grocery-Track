@@ -1,5 +1,4 @@
 import {
-  formatAmount,
   RECIPE_MAX_INGREDIENTS,
   type Recipe,
   type RecipeDraft,
@@ -11,7 +10,13 @@ import { ApiError, errorMessage } from "../api/client";
 import { Field } from "../components/Field";
 import { LinePanel } from "./LinePanel";
 import { RecipeLineRow } from "./RecipeLineRow";
-import { READING_SKIPPED_MESSAGES, toSaveRequest, withKey, type EditorLine } from "./recipeView";
+import {
+  amountForEditing,
+  READING_SKIPPED_MESSAGES,
+  toSaveRequest,
+  withKey,
+  type EditorLine,
+} from "./recipeView";
 import { useSaveRecipe } from "./useRecipes";
 
 interface RecipeEditorProps {
@@ -32,7 +37,7 @@ export function RecipeEditor({ start, recipeId }: RecipeEditorProps) {
 
   const [title, setTitle] = useState(start.title);
   const [servings, setServings] = useState(
-    start.servings === null ? "" : formatAmount(start.servings),
+    start.servings === null ? "" : amountForEditing(start.servings),
   );
   const [notes, setNotes] = useState("notes" in start ? (start.notes ?? "") : "");
   const [lines, setLines] = useState<EditorLine[]>(() => start.lines.map(withKey));

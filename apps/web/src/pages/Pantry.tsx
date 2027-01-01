@@ -5,12 +5,17 @@ import {
   type PantryItem,
 } from "@grocery-track/shared";
 import { useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { errorMessage } from "../api/client";
 import { AmountTag } from "../components/AmountTag";
 import { AppShell } from "../components/AppShell";
+import { SearchBox } from "../components/SearchBox";
 import { AmountPanel } from "../pantry/AmountPanel";
 import { groupBySection } from "../pantry/pantryView";
 import { useIngredientSearch, usePantry, useStepAmount } from "../pantry/usePantry";
+
+/** News of the last change is shown this long, then goes. */
+const CONFIRMATION_SHOWN_MS = 10_000;
 
 interface OpenPanel {
   ingredient: Ingredient;
@@ -21,34 +26,38 @@ export function Pantry() {
   const pantry = usePantry();
   const step = useStepAmount();
   const searchRef = useRef<HTMLInputElement>(null);
-  const focusSearchNext = useRef(false);
 
   const [query, setQuery] = useState("");
   const [panel, setPanel] = useState<OpenPanel | null>(null);
-  const [confirmation, setConfirmation] = useState<string | null>(null);
+  // An object, so that the same words said twice start the ten seconds again.
+  const [confirmation, setConfirmation] = useState<{ text: string } | null>(null);
 
   const items = pantry.data?.items ?? [];
   const byIngredient = new Map(items.map((item) => [item.ingredient.id, item]));
   const searching = query.trim() !== "";
 
   function closePanel(message: string | null) {
-    setPanel(null);
-    if (message) {
-      setConfirmation(message);
-      setQuery("");
-      focusSearchNext.current = true;
-    }
+    // The panel is taken away at once, not on the next render: while it is open
+    // the browser will not move focus to anything behind it.
+    flushSync(() => {
+      setPanel(null);
+      if (message) {
+        setConfirmation({ text: message });
+        setQuery("");
+      }
+    });
+    // After a change, the search box is ready for the next ingredient without
+    // another tap. Focus goes there in the same step as it leaves the amount box:
+    // a phone keeps its keyboard up when focus moves from one box to another, and
+    // does not bring it back for a box focused a moment later with no tap.
+    if (message) searchRef.current?.focus();
   }
 
-  // After a change, the search box is ready for the next ingredient without another
-  // tap. This waits until the panel is gone: while it is open, the browser will not
-  // move focus to anything behind it.
   useEffect(() => {
-    if (!panel && focusSearchNext.current) {
-      focusSearchNext.current = false;
-      searchRef.current?.focus();
-    }
-  }, [panel]);
+    if (!confirmation) return;
+    const timer = setTimeout(() => setConfirmation(null), CONFIRMATION_SHOWN_MS);
+    return () => clearTimeout(timer);
+  }, [confirmation]);
 
   return (
     <AppShell>
@@ -65,10 +74,9 @@ export function Pantry() {
         <label className="visually-hidden" htmlFor="pantry-search">
           Add or find an ingredient
         </label>
-        <input
+        <SearchBox
           id="pantry-search"
           ref={searchRef}
-          type="search"
           placeholder="Add or find an ingredient"
           autoComplete="off"
           autoCapitalize="none"
@@ -76,15 +84,15 @@ export function Pantry() {
           spellCheck={false}
           enterKeyHint="search"
           value={query}
-          onChange={(event) => {
-            setQuery(event.target.value);
+          onChange={(text) => {
+            setQuery(text);
             setConfirmation(null);
           }}
         />
       </div>
 
       <p className="confirmation" role="status">
-        {confirmation}
+        {confirmation?.text}
       </p>
 
       {step.isError && (

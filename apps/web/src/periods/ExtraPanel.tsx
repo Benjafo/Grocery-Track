@@ -8,6 +8,7 @@ import {
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { errorMessage } from "../api/client";
 import { Panel } from "../components/Panel";
+import { SearchBox } from "../components/SearchBox";
 import { readAmountEntry, unitChoiceLabel, unitChoices } from "../pantry/pantryView";
 import { useIngredientSearch } from "../pantry/usePantry";
 import { amountForEditing } from "../recipes/recipeView";
@@ -128,10 +129,9 @@ export function ExtraPanel({ periodId, extra, onClose }: ExtraPanelProps) {
           <label className="visually-hidden" htmlFor={searchId}>
             What do you need?
           </label>
-          <input
+          <SearchBox
             id={searchId}
             ref={searchRef}
-            type="search"
             placeholder="What do you need? Milk, coffee, foil…"
             autoComplete="off"
             autoCapitalize="none"
@@ -140,8 +140,8 @@ export function ExtraPanel({ periodId, extra, onClose }: ExtraPanelProps) {
             enterKeyHint="search"
             maxLength={EXTRA_LABEL_MAX_CHARS}
             value={searchText}
-            onChange={(event) => {
-              setSearchText(event.target.value);
+            onChange={(text) => {
+              setSearchText(text);
               setProblem(null);
             }}
           />

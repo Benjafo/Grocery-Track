@@ -283,7 +283,7 @@ describe("wording the parts of a check manually row", () => {
 
 describe("small pieces of text", () => {
   it("says how an unmatched line is scaled", () => {
-    expect(report.unmatched.map(scaleText)).toEqual(["× 1.5"]);
+    expect(report.unmatched.map(scaleText)).toEqual(["× 1½"]);
     expect(scaleText({ recipeId: "r", title: "R", rawText: "x", scale: 1 })).toBe("");
     expect(scaleText({ recipeId: "r", title: "R", rawText: "x", scale: null })).toBe(
       "servings not known, so not scaled",

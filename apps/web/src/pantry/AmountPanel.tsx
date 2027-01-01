@@ -1,7 +1,6 @@
 import {
   convertToUnit,
   conversionFactsOf,
-  formatAmount,
   formatQuantity,
   type Ingredient,
   type PantryItem,
@@ -10,6 +9,7 @@ import {
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { errorMessage } from "../api/client";
 import { Panel } from "../components/Panel";
+import { amountForEditing } from "../recipes/recipeView";
 import { readAmountEntry, unitChoiceLabel, unitChoices } from "./pantryView";
 import { useRemoveItem, useSaveAmount } from "./usePantry";
 
@@ -34,7 +34,7 @@ export function AmountPanel({ ingredient, existing, startIn, onClose }: AmountPa
   const [mode, setMode] = useState<"add" | "set">(existing ? startIn : "add");
   const [unit, setUnit] = useState<Unit>(() => unitChoices(ingredient, existing?.unit)[0]!);
   const [text, setText] = useState(
-    existing && startIn === "set" ? formatAmount(existing.amount) : "",
+    existing && startIn === "set" ? amountForEditing(existing.amount) : "",
   );
   const [problem, setProblem] = useState<string | null>(null);
 
@@ -52,7 +52,7 @@ export function AmountPanel({ ingredient, existing, startIn, onClose }: AmountPa
   function chooseMode(next: "add" | "set") {
     setMode(next);
     setProblem(null);
-    setText(next === "set" && existing ? formatAmount(existing.amount) : "");
+    setText(next === "set" && existing ? amountForEditing(existing.amount) : "");
     if (existing) setUnit(existing.unit);
   }
 
@@ -61,16 +61,16 @@ export function AmountPanel({ ingredient, existing, startIn, onClose }: AmountPa
     if (
       mode === "set" &&
       existing &&
-      text === formatAmount(existing.amount) &&
+      text === amountForEditing(existing.amount) &&
       unit === existing.unit
     ) {
       const converted = convertToUnit(existing, next, conversionFactsOf(ingredient));
-      if (converted.ok) setText(formatAmount(converted.amount));
+      if (converted.ok) setText(amountForEditing(converted.amount));
     } else if (/[A-Za-z#]/.test(text)) {
       // A unit was typed with the number ("2 lb") and a different button is now
       // chosen: keep the number, drop the typed unit, so the button is what counts.
       const typed = readAmountEntry(text, unit, ingredient);
-      if (typed.ok) setText(formatAmount(typed.quantity.amount));
+      if (typed.ok) setText(amountForEditing(typed.quantity.amount));
     }
     setUnit(next);
     setProblem(null);
@@ -186,7 +186,7 @@ export function AmountPanel({ ingredient, existing, startIn, onClose }: AmountPa
             onClick={() => {
               setMode("set");
               setUnit(existing.unit);
-              setText(formatAmount(existing.amount / 2));
+              setText(amountForEditing(existing.amount / 2));
               setProblem(null);
             }}
           >

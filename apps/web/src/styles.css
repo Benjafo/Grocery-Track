@@ -805,13 +805,20 @@ html:has(.shell) body {
   outline-offset: 0;
 }
 
-/* One row that scrolls sideways: butter can be measured fourteen ways. */
+/*
+ * One row that scrolls sideways: butter can be measured fourteen ways. A drag
+ * that starts on it only ever moves it sideways. Without that, a phone with its
+ * keyboard up takes any drag that is not dead level for a drag of the whole
+ * screen (which the keyboard has made movable), and the row stays where it is.
+ */
 .chips {
   display: flex;
   gap: 0.5rem;
   margin: 0 -1rem;
   padding: 3px 1rem;
   overflow-x: auto;
+  overscroll-behavior-x: contain;
+  touch-action: pan-x;
   scrollbar-width: none;
 }
 
@@ -941,6 +948,48 @@ a.shelf-name {
 
 .picker p {
   margin: 0;
+}
+
+/* ---------- Search boxes ---------- */
+
+/* Every search box has the same control to empty it, at its right-hand end. */
+.search-box {
+  position: relative;
+}
+
+.search-box input[type="search"] {
+  display: block;
+  padding-right: 3rem;
+}
+
+/* Some browsers draw a clear control of their own; the app's is the one shown. */
+.search-box input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.search-clear {
+  position: absolute;
+  inset: 0 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 3rem;
+  border: 0;
+  background: none;
+  color: var(--ink-soft);
+  cursor: pointer;
+}
+
+.search-clear:focus-visible {
+  outline-offset: -6px;
+}
+
+.search-clear svg {
+  width: 1.125rem;
+  height: 1.125rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.5;
+  stroke-linecap: round;
 }
 
 .picker-results .shelf-row {

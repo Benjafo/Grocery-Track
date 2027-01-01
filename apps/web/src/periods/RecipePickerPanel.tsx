@@ -3,6 +3,7 @@ import { useState, type FormEvent } from "react";
 import { Link } from "react-router";
 import { errorMessage } from "../api/client";
 import { Panel } from "../components/Panel";
+import { SearchBox } from "../components/SearchBox";
 import { ingredientCountText } from "../recipes/recipeView";
 import { useRecipes } from "../recipes/useRecipes";
 import { usePlanRecipe } from "./usePeriods";
@@ -50,14 +51,13 @@ export function RecipePickerPanel({ period, onClose }: { period: Period; onClose
               <label className="visually-hidden" htmlFor="recipe-filter">
                 Find a recipe
               </label>
-              <input
+              <SearchBox
                 id="recipe-filter"
-                type="search"
                 placeholder="Find a recipe"
                 autoComplete="off"
                 enterKeyHint="search"
                 value={filter}
-                onChange={(event) => setFilter(event.target.value)}
+                onChange={setFilter}
               />
             </>
           )}

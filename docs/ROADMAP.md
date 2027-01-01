@@ -4,6 +4,10 @@ Nine milestones, in order. Each is sized to be one working session and ends with
 
 A milestone is done only when its tests pass and the acceptance criteria have been checked by hand in the running app.
 
+## Status (2027-01-01)
+
+M0 (skeleton, scanner), M1 (accounts, households), M2 (units, ingredient catalogue), M3 (pantry, visual style), M4 (recipes), M5 (periods, needs report), M6 (shopping mode) and M7 (offline tolerance, PWA) are built. Next is M8. M0's phone rescan passed on 2027-01-01. Four checks wait on the owner: M3 (try entering a pantry on a phone; the same goes for planning a week, M5), M4, whose box stays unticked until ten real recipes have been imported with a Claude API key set, M6, which needs a real shopping trip of 20 or more items, and M7, which needs two minutes of airplane mode mid-trip on a phone. The service worker has run only on this computer: a phone will not accept one from the development server's self-signed certificate, so that part waits for hosting (M8). **No key is configured, so the real model has never been called**, by the recipe reader or the product mapper; see M4 and M6 below before touching either.
+
 ---
 
 ## [x] M0 — Scaffold and scanner proof

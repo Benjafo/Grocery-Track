@@ -2,6 +2,7 @@ import type { Ingredient } from "@grocery-track/shared";
 import { useEffect, useId, useRef, useState } from "react";
 import { errorMessage } from "../api/client";
 import { useIngredientSearch } from "../pantry/usePantry";
+import { SearchBox } from "./SearchBox";
 
 interface IngredientPickerProps {
   /** What the search box asks, also read out as its label. */
@@ -28,10 +29,9 @@ export function IngredientPicker({ prompt, hint, onPick }: IngredientPickerProps
       <label className="visually-hidden" htmlFor={inputId}>
         {prompt}
       </label>
-      <input
+      <SearchBox
         id={inputId}
         ref={inputRef}
-        type="search"
         placeholder={prompt}
         autoComplete="off"
         autoCapitalize="none"
@@ -40,7 +40,7 @@ export function IngredientPicker({ prompt, hint, onPick }: IngredientPickerProps
         enterKeyHint="search"
         maxLength={80}
         value={text}
-        onChange={(event) => setText(event.target.value)}
+        onChange={setText}
       />
       {search.isError ? (
         <p className="field-error" role="alert">
