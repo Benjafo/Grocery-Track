@@ -1,25 +1,40 @@
-import type { ReactNode } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { useCallback, type ReactNode } from "react";
 import { NavLink } from "react-router";
 import { useReachable } from "../api/connection";
 import { connectionText } from "../shopping/shoppingView";
 import { useOutboxSync } from "../shopping/useShopping";
+import { usePullToRefresh } from "./usePullToRefresh";
 
 /**
  * The frame around every signed-in screen: the content, and the tabs along the
  * bottom. It also says so when the server cannot be reached, and keeps changes
  * made in the shop on their way to it from whichever screen is open.
+ *
+ * The frame fills the screen and the content scrolls inside it; the page itself
+ * never scrolls, so nothing the person does to the content moves the tabs
+ * (decision 73). Pulling the content down from its top asks the server again for
+ * whatever the screen shows.
  */
 export function AppShell({ children }: { children: ReactNode }) {
   const reachable = useReachable();
   const { waiting } = useOutboxSync();
   const connection = connectionText(reachable, waiting);
+  const queryClient = useQueryClient();
+  const refresh = useCallback(() => queryClient.invalidateQueries(), [queryClient]);
+  const { scrollerRef, text: pull } = usePullToRefresh(refresh);
   return (
     <div className="shell">
-      {/* Always present, so a screen reader hears it change. */}
+      <div className="shell-scroll" ref={scrollerRef}>
+        {/* Both notes are always present, so a screen reader hears them change. */}
+        <p className="pull-note" role="status">
+          {pull}
+        </p>
+        <main className="shell-main">{children}</main>
+      </div>
       <p className="connection" role="status" data-shown={connection !== null || undefined}>
         {connection}
       </p>
-      <main className="shell-main">{children}</main>
       <nav className="tabs" aria-label="Main">
         <NavLink to="/pantry" className="tab">
           {/* A jar */}

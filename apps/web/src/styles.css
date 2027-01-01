@@ -113,14 +113,81 @@ a {
 }
 
 /*
+ * Signed-in screens are a frame the size of the screen: the content scrolls
+ * inside it and the tabs sit below, outside anything that moves. The page itself
+ * never scrolls, because on an iPhone a pull past the end of a page drags
+ * everything fixed to the screen along with it (decision 73).
+ */
+html:has(.shell),
+html:has(.shell) body {
+  overflow: hidden;
+  overscroll-behavior-y: none;
+}
+
+.shell {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.shell-scroll {
+  /* How far the content is pulled down from the top; set by usePullToRefresh. */
+  --pull: 0px;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+}
+
+/* The gap a pull opens above the content, and what it says. Plain, like a note. */
+.pull-note {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  height: var(--pull);
+  margin: 0;
+  overflow: hidden;
+  color: var(--ink-soft);
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .pull-note {
+    transition: height 160ms ease-out;
+  }
+
+  /* Under a finger it follows at once. */
+  .shell-scroll[data-dragging] .pull-note {
+    transition: none;
+  }
+}
+
+.shell-main {
+  max-width: 34rem;
+  margin: 0 auto;
+  padding: calc(0.75rem + env(safe-area-inset-top)) 1rem 2rem;
+}
+
+/*
+ * On a touch screen the content is always a pixel taller than its frame. A frame
+ * with nothing to scroll hands a drag on to the page, and an iPhone then bounces
+ * the whole screen, tabs included.
+ */
+@media (pointer: coarse) {
+  .shell-main {
+    min-height: calc(100% + 1px);
+  }
+}
+
+/*
  * Said just above the tabs on every signed-in screen while the server cannot be
  * reached, and gone the moment it can. Plain ink on the shelf, marked with the
  * warning colour: it is news, not an error, and nothing has been lost.
  */
 .connection {
-  position: fixed;
-  inset: auto 0 calc(var(--tabs-height) + env(safe-area-inset-bottom)) 0;
-  z-index: 1;
+  flex: none;
   margin: 0;
   background: var(--shelf);
   font-size: 0.9375rem;
@@ -134,22 +201,8 @@ a {
   border-left: 6px solid var(--warn);
 }
 
-/* Room for the strip, so it never sits on the last row of a list. */
-.connection[data-shown] + .shell-main {
-  padding-bottom: calc(var(--tabs-height) + 6rem + env(safe-area-inset-bottom));
-}
-
-/* Signed-in screens: content above, tabs fixed along the bottom. */
-.shell-main {
-  max-width: 34rem;
-  margin: 0 auto;
-  padding: calc(0.75rem + env(safe-area-inset-top)) 1rem
-    calc(var(--tabs-height) + 2rem + env(safe-area-inset-bottom));
-}
-
 .tabs {
-  position: fixed;
-  inset: auto 0 0 0;
+  flex: none;
   display: flex;
   justify-content: center;
   padding-bottom: env(safe-area-inset-bottom);

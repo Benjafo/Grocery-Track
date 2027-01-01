@@ -6,7 +6,7 @@ A milestone is done only when its tests pass and the acceptance criteria have be
 
 ---
 
-## [ ] M0 — Scaffold and scanner proof
+## [x] M0 — Scaffold and scanner proof
 
 Stand up the skeleton and test the riskiest device-dependent piece first.
 
@@ -20,7 +20,7 @@ Stand up the skeleton and test the riskiest device-dependent piece first.
 
 **Accept when:** `GET /api/health` returns ok through Docker; the scan-test page reads UPC and EAN barcodes off real packages on the owner's phone; `CLAUDE.md` lists the real run, test and migrate commands.
 
-**Progress (2026-12-28):** everything is built. Verified: type checks, lint, 14 unit tests, production web build, health endpoint through Docker (direct and via the web proxy), and the bundled WebAssembly decoder reading a synthetic EAN-13 from a fake camera in headless Chrome in 0.7 s. **First phone test (2026-12-28):** the camera and decoder worked, but one ketchup bottle (a short UPC-E code on a curved, glossy label) produced four different numbers. In response the scanner now normalises every read to a 14-digit GTIN and accepts a product only after three agreeing reads within 1.5 seconds (`apps/web/src/scanner/filter.ts`). The scan-test page posts its results to a dev-only endpoint, readable with `curl http://localhost:3000/api/dev/scan-log`. **Still to do before ticking the box:** (1) the owner rescans real packages with their phone to confirm the filter removes the stray numbers; (2) nothing is committed to git yet. The first migration (`0000_init.sql`, enables `pg_trgm`) was applied to the dev database on 2026-12-28.
+**Progress (2026-12-28):** everything is built. Verified: type checks, lint, 14 unit tests, production web build, health endpoint through Docker (direct and via the web proxy), and the bundled WebAssembly decoder reading a synthetic EAN-13 from a fake camera in headless Chrome in 0.7 s. **First phone test (2026-12-28):** the camera and decoder worked, but one ketchup bottle (a short UPC-E code on a curved, glossy label) produced four different numbers. In response the scanner now normalises every read to a 14-digit GTIN and accepts a product only after three agreeing reads within 1.5 seconds (`apps/web/src/scanner/filter.ts`). The scan-test page posts its results to a dev-only endpoint, readable with `curl http://localhost:3000/api/dev/scan-log`. **Done (2027-01-01):** the owner rescanned real packages on their phone; the ketchup bottle that had produced several different numbers now scans only as the correct product. The work is committed to git. The first migration (`0000_init.sql`, enables `pg_trgm`) was applied to the dev database on 2026-12-28.
 
 ## [x] M1 — Accounts and households
 
@@ -242,6 +242,7 @@ Notes for later milestones:
 - Deploy to the owner's DigitalOcean droplet: images built off the droplet and pulled, firewall rules, nightly database backup copied off the droplet
 - Email provider account, sending domain with SPF and DKIM, real verification and reset emails
 - Spend limit set on the Claude Console workspace
+- Carried into v1 by the owner on 2027-01-01, not built yet: scan a package into the pantry (decision 69); amounts as fractions and whole counts (decision 70); a shortfall of 10% or less shown as "just short" and counted as covered (decision 71); rename what people see to Pocket Pantry, at `pantry.benjafo.com` (decision 72)
 
 **Accept when:** the app runs on its public URL, a stranger can sign up and complete flows 1–5 from `PRODUCT.md`, and the security checklist in `ARCHITECTURE.md` is fully ticked.
 
